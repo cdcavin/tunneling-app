@@ -7,6 +7,7 @@ import { ANY_SITUATION, applySituation, arsenalLines, COUNT_CHOICES, inOutline, 
 import ZoneDraw from "./ZoneDraw";
 import { pitchColor } from "../../lib/pitchColors";
 import type { IndexFile, Pitcher, PitchRow } from "../../lib/types";
+import type { Source } from "../../lib/pens";
 import { ArsenalMovement, VeloRidges, ZoneHeatmaps } from "./ArsenalCharts";
 import PitchVideo from "./PitchVideo";
 import ArsenalSpin from "./ArsenalSpin";
@@ -21,6 +22,8 @@ interface Props {
   loading: boolean;
   filters: Filters;
   onFilters: (f: Filters) => void;
+  source: Source;
+  onSource: (s: Source) => void;
 }
 
 const pct = (v: number | null) => (v == null ? "—" : `${(v * 100).toFixed(1)}`);
@@ -43,7 +46,7 @@ const COLS: { key: string; label: string; title: string; cell: (l: ArsenalLine) 
   { key: "whiff", label: "Whiff%", title: "Misses ÷ swings", cell: (l) => pct(l.whiffPct) },
 ];
 
-export default function ArsenalTab({ data, pitcherId, onPitcher, pitcher, loading, filters, onFilters }: Props) {
+export default function ArsenalTab({ data, pitcherId, onPitcher, pitcher, loading, filters, onFilters, source, onSource }: Props) {
   const [sit, setSit] = useState<Situation>(ANY_SITUATION);
   const [outline, setOutline] = useState<Outline | null>(null);
   const dated = useMemo(() => (pitcher ? applyFilters(pitcher.pitches, filters) : []), [pitcher, filters]);
@@ -101,7 +104,7 @@ export default function ArsenalTab({ data, pitcherId, onPitcher, pitcher, loadin
         </section>
       </aside>
       <main className="ars-main">
-      {pitcher && dated.length > 0 && <ArsenalHeader pitcher={pitcher} rows={dated} />}
+      {pitcher && <ArsenalHeader pitcher={pitcher} rows={dated} filters={filters} onFilters={onFilters} source={source} onSource={onSource} />}
       {pitcher && picked.length === 0 && <p className="hint ars-empty">No pitches match these filters{outline && " inside the outline"}.</p>}
       {pitcher && picked.length > 0 && (
         <>

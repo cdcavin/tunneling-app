@@ -12,10 +12,10 @@ const srcOf = (r: PitchRow): Src => (r.pen ? "pen" : r.scrimmage ? "scrimmage" :
 const outingKey = (r: PitchRow) => (r.pen ? r.game : `${r.date}|${r.opponent}`);
 const order = (r: PitchRow) => (r.inning ?? 0) * 1e6 + (r.pa ?? 0) * 1e3 + (r.pitchNo ?? 0);
 const COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
-const FACE_TXT: Record<string, string> = { front: "the front", back: "the back tip", top: "the top", bottom: "the bottom", "1B side": "the 1B side", "3B side": "the 3B side",
-  "1B back edge": "the angled back edge on the 1B side", "3B back edge": "the angled back edge on the 3B side" };
+const FACE: Record<string, string> = { front: "front", back: "back tip", top: "top", bottom: "bottom", "1B side": "1B side", "3B side": "3B side", "1B back edge": "1B back corner", "3B back edge": "3B back corner" };
+const RESULT: Record<string, string> = { K: "Strikeout", BB: "Walk", HBP: "Hit by pitch", IBB: "Intentional walk", HomeRun: "Home run", Out: "Out", Single: "Single", Double: "Double", Triple: "Triple" };
 const CALLS: Record<string, string> = { strikecalled: "Called strike", ballcalled: "Ball", balliintentional: "Int. ball", strikeswinging: "Whiff", foulball: "Foul", foulballnotfieldable: "Foul", foulballfieldable: "Foul", inplay: "In play", hitbypitch: "HBP" };
-const callTxt = (r: PitchRow) => r.result ?? (r.call ? CALLS[r.call.toLowerCase().replace(/\s+/g, "")] ?? r.call.replace(/([a-z])([A-Z])/g, "$1 $2") : "");
+const callOf = (r: PitchRow) => (r.call ? CALLS[r.call.toLowerCase().replace(/\s+/g, "")] ?? r.call.replace(/([a-z])([A-Z])/g, "$1 $2") : "");
 
 interface Weather { tempF: number; rh: number; windMph: number; windFromDeg: number; desc: string; airDensity: number; hour: string }
 const WX = new Map<string, Weather | string>();
@@ -75,7 +75,6 @@ export default function ZonePassCard({ rows, pensLoaded }: { rows: PitchRow[]; p
                 onClick={() => { setSrc(k); setOutK(null); setPid(null); }}>{l}</button>
             ))}
           </div>
-          {!pensLoaded && <p className="hint">Bullpens: switch the top toggle to Bullpens or Both.</p>}
           <label className="gp-field"><span>Outing</span>
             <select value={out?.k ?? ""} onChange={(e) => { setOutK(e.target.value); setPid(null); }}>
               {outs.map((o) => <option key={o.k} value={o.k}>{label(o)}</option>)}
@@ -89,7 +88,7 @@ export default function ZonePassCard({ rows, pensLoaded }: { rows: PitchRow[]; p
                 {!r.pen && <span className="cnt">{r.count ?? ""}</span>}
                 <span className="ty"><i style={{ background: pitchColor(r.type) }} />{r.type}</span>
                 <span className="v">{r.velo.toFixed(1)}</span>
-                {!r.pen && <span className="res">{callTxt(r)}</span>}
+                {!r.pen && <span className="res">{callOf(r)}</span>}
               </button>
             ))}
           </div>
@@ -104,27 +103,46 @@ export default function ZonePassCard({ rows, pensLoaded }: { rows: PitchRow[]; p
         <div className="zp-read">
           {pitch && pass ? (
             <>
-              <div className="zp-big"><span>Time in the zone</span>
-                <b className={pass.inMs > 0 ? "gold" : "na"}>{pass.inMs > 0 ? <>{pass.inMs.toFixed(1)} <small>ms</small></> : "Never in it"}</b>
-                {pass.enter && pass.exit && <em>in through {FACE_TXT[pass.enter.face]}, out {FACE_TXT[pass.exit.face]}</em>}
-                {!pass.enter && <em>It crossed {pass.crossMs.toFixed(1)} ms over the plate without being in the zone.</em>}
+              <div className={`zp-hero${pass.inMs > 0 ? "" : " miss"}`}>
+                <span>Time in the zone</span>
+                <b>{pass.inMs.toFixed(1)}<small> ms</small></b>
+                <p>{pass.enter && pass.exit ? <>in <em>{FACE[pass.enter.face]}</em> · out <em>{FACE[pass.exit.face]}</em></>
+                  : <>missed it by <em>{pass.closestIn.toFixed(1)} in</em></>}</p>
               </div>
-              <dl className="zp-dl">
-                <dt title="Release to the plate's front edge">Flight time</dt><dd>{(pass.tFront * 1000).toFixed(0)} ms</dd>
-                <dt title="Front edge of the plate to the back tip">Over the plate</dt><dd>{pass.crossMs.toFixed(1)} ms</dd>
-                <dt>Velo</dt><dd>{pitch.velo.toFixed(1)} <small>release</small> · {pass.plateMph.toFixed(1)} <small>at plate</small></dd>
-                <dt title="Vertical / horizontal approach angle at the front of the plate">VAA / HAA</dt><dd>{f(pass.vaa)}° / {f(pass.haa)}°</dd>
-                <dt title="Induced vertical / horizontal break">IVB / HB</dt><dd>{f(pitch.ivb)} / {f(pitch.hb)} in</dd>
-                <dt>Spin</dt><dd>{pitch.spin != null ? `${Math.round(pitch.spin).toLocaleString()} rpm` : "—"}</dd>
-                <dt title="Pitcher's view: + = third-base side">Location</dt><dd>{f(pitch.side * 12, 1)} in side · {pitch.height.toFixed(2)} ft high</dd>
-                {!pitch.pen && <><dt>Situation</dt><dd>{[pitch.count, pitch.batterSide && `vs ${pitch.batterSide === "Left" ? "LHH" : "RHH"}`, callTxt(pitch)].filter(Boolean).join(" · ")}</dd></>}
-                <dt>Weather</dt>
-                <dd>{pitch.pen ? "Bullpen: the pen file doesn't say lab or outside, so no weather."
-                  : typeof wx === "string" ? wx
-                  : wx ? `${Math.round(wx.tempF)}°F · ${Math.round(wx.rh)}% humidity · wind ${Math.round(wx.windMph)} mph from the ${COMPASS[Math.round(wx.windFromDeg / 22.5) % 16]} · ${wx.desc}`
-                  : "Loading…"}</dd>
-                {wx && typeof wx !== "string" && !pitch.pen && <><dt title="Thinner air = less drag and less movement">Air density</dt><dd>{wx.airDensity.toFixed(4)} lb/ft³ <small>{parkOf(pitch.game)?.name}</small></dd></>}
-              </dl>
+              {!pitch.pen && (
+                <div className="zp-sec">
+                  <h4>Pitch</h4>
+                  <div className="zp-kv">
+                    <span>Call</span><b>{callOf(pitch) || "—"}</b>
+                    <span>Result</span><b className={pitch.result ? "" : "dim"}>{pitch.result ? RESULT[pitch.result] ?? pitch.result : "PA went on"}</b>
+                    <span>Situation</span><b>{[pitch.inning != null && `${pitch.half === "Bottom" ? "B" : "T"}${pitch.inning}`, pitch.count, pitch.batterSide && (pitch.batterSide === "Left" ? "LHH" : "RHH")].filter(Boolean).join(" · ") || "—"}</b>
+                  </div>
+                </div>
+              )}
+              <div className="zp-sec">
+                <h4>Flight</h4>
+                <div className="zp-tiles">
+                  <div className="w2"><span>Velo · release → plate</span><b>{pitch.velo.toFixed(1)} <i>→</i> {pass.plateMph.toFixed(1)}</b></div>
+                  <div><span>Flight time</span><b>{(pass.tFront * 1000).toFixed(0)}<small> ms</small></b></div>
+                  <div><span>Over plate</span><b>{pass.crossMs.toFixed(1)}<small> ms</small></b></div>
+                  <div><span>VAA</span><b>{f(pass.vaa)}°</b></div>
+                  <div><span>HAA</span><b>{f(pass.haa)}°</b></div>
+                                    <div><span>IVB</span><b>{f(pitch.ivb)}″</b></div>
+                  <div><span>HB</span><b>{f(pitch.hb)}″</b></div>
+                  <div><span>Spin</span><b>{pitch.spin != null ? Math.round(pitch.spin).toLocaleString() : "—"}</b></div>
+                  <div className="w3" title="Pitcher's view: + = third-base side"><span>Location · side, height</span><b>{f(pitch.side * 12)}″ side · {pitch.height.toFixed(2)}′ high</b></div>
+                </div>
+              </div>
+              <div className="zp-sec">
+                <h4>Conditions</h4>
+                {pitch.pen ? <p className="zp-cond dim">Bullpen · lab or outside isn't recorded</p>
+                  : typeof wx === "string" ? <p className="zp-cond dim">{wx}</p>
+                  : wx ? <>
+                      <p className="zp-cond">{Math.round(wx.tempF)}°F · {Math.round(wx.rh)}% RH · {Math.round(wx.windMph)} mph from {COMPASS[Math.round(wx.windFromDeg / 22.5) % 16]} · {wx.desc}</p>
+                      <p className="zp-cond dim">{parkOf(pitch.game)?.name} · air {wx.airDensity.toFixed(4)} lb/ft³</p>
+                    </>
+                  : <p className="zp-cond dim">Loading…</p>}
+              </div>
             </>
           ) : <p className="hint">{outs.length ? "Pick a pitch." : "No pitches here in these filters."}</p>}
         </div>

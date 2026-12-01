@@ -338,7 +338,7 @@ export default function App() {
       {showLb && <Leaderboard pitchers={data.pitchers} onPick={setPitcherId} onClose={() => setShowLb(false)} />}
 
       {tab === "arsenal" && (
-        <ArsenalTab data={data} pitcherId={pitcherId} onPitcher={setPitcherId} pitcher={shown} loading={loadingPitcher} filters={arsFilters} onFilters={setArsFilters} />
+        <ArsenalTab data={data} pitcherId={pitcherId} onPitcher={setPitcherId} pitcher={shown} loading={loadingPitcher} filters={arsFilters} onFilters={setArsFilters} source={source} onSource={setSource} />
       )}
       {tab === "trends" && (
         <Trends data={data} pitcherId={pitcherId} onPitcher={setPitcherId} pitcher={pitcher} loading={loadingPitcher} filters={arsFilters} onFilters={setArsFilters} pens={pens} source={source} />

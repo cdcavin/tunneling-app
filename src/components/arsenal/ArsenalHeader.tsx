@@ -1,4 +1,7 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { NO_FILTERS, type Filters } from "../../lib/filters";
+import type { Source } from "../../lib/pens";
+import { seasonsOf } from "../../lib/types";
 import { countOutcomes } from "../../lib/outcomes";
 import { outings, shortDate, workEvents } from "../../lib/trends";
 import { pitchColor } from "../../lib/pitchColors";
@@ -29,8 +32,49 @@ function Spark({ pts }: { pts: { date: string; v: number; pen: boolean }[] }) {
   );
 }
 
+const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10);
+const SOURCES: [Source, string][] = [["games", "Games"], ["pens", "Bullpens"], ["both", "Both"]];
+
+/** The date chip: pick all dates, a season, the last 30/60/90 days of his data, or any range. Writes the same filters the side panel uses. */
+function DatePick({ all, filters, onFilters, label }: { all: PitchRow[]; filters: Filters; onFilters: (f: Filters) => void; label: string }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", off);
+    return () => document.removeEventListener("mousedown", off);
+  }, [open]);
+  const dates = all.map((r) => r.date).sort();
+  const last = dates[dates.length - 1] ?? "", first = dates[0] ?? "";
+  const seasons = seasonsOf(all);
+  const set = (f: Partial<Filters>) => { onFilters({ ...filters, seasons: [], games: [], from: null, to: null, ...f }); setOpen(false); };
+  const isAll = !filters.from && !filters.to && !filters.seasons.length && !filters.games.length;
+  return (
+    <div className="ah-pick" ref={box}>
+      <button type="button" className="ah-chip" aria-expanded={open} onClick={() => setOpen(!open)}>{label} <span aria-hidden>▾</span></button>
+      {open && (
+        <div className="ah-menu" role="menu">
+          <button type="button" className={isAll ? "is-on" : ""} onClick={() => set({})}>All dates</button>
+          {seasons.map((se) => <button key={se} type="button" className={filters.seasons.length === 1 && filters.seasons[0] === se ? "is-on" : ""} onClick={() => set({ seasons: [se] })}>{se}</button>)}
+          <div className="ah-menu-row">
+            {[30, 60, 90].map((n) => <button key={n} type="button" className={filters.to === last && filters.from === addDays(last, 1 - n) ? "is-on" : ""} onClick={() => set({ from: addDays(last, 1 - n), to: last })}>Last {n} d</button>)}
+          </div>
+          <div className="ah-menu-dates">
+            <label>From<input type="date" min={first} max={last} value={filters.from ?? first} onChange={(e) => onFilters({ ...filters, seasons: [], games: [], from: e.target.value || null })} /></label>
+            <label>To<input type="date" min={first} max={last} value={filters.to ?? last} onChange={(e) => onFilters({ ...filters, seasons: [], games: [], to: e.target.value || null })} /></label>
+          </div>
+          <p className="hint">"Last N days" counts back from his last outing. Outings, opponents and pitch filters are in the side panel.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Top of Arsenal: who, the window you're looking at, and his line over it. Follows the date / outing / games-pens filters, not the count or result filters. */
-export default function ArsenalHeader({ pitcher, rows }: { pitcher: Pitcher; rows: PitchRow[] }) {
+export default function ArsenalHeader({ pitcher, rows, filters, onFilters, source, onSource }: {
+  pitcher: Pitcher; rows: PitchRow[]; filters: Filters; onFilters: (f: Filters) => void; source: Source; onSource: (s: Source) => void;
+}) {
   const s = useMemo(() => {
     const games = rows.filter((r) => !r.pen), pens = rows.filter((r) => r.pen);
     const o = countOutcomes(games);
@@ -50,7 +94,6 @@ export default function ArsenalHeader({ pitcher, rows }: { pitcher: Pitcher; row
       fbMax: fbRows.length ? Math.max(...fbRows.map((r) => r.velo)) : null, fbAvg: fbRows.length ? fbRows.reduce((a, r) => a + r.velo, 0) / fbRows.length : null, spark,
     };
   }, [rows]);
-  const src = s.games && s.pens ? "games + bullpens" : s.pens ? "bullpens" : "games";
   const tiles: [string, string, string][] = [
     ["Pitches", rows.length.toLocaleString(), `${s.games.toLocaleString()} in games${s.pens ? `, ${s.pens.toLocaleString()} in bullpens` : ""}`],
     ["Outings", String(s.nOut), s.nPen ? `plus ${s.nPen} bullpens` : "games and scrimmages"],
@@ -65,7 +108,13 @@ export default function ArsenalHeader({ pitcher, rows }: { pitcher: Pitcher; row
       <div className="ah-who">
         <h1>{pitcher.name}</h1>
         <p>{pitcher.throws === "Left" ? "LHP" : "RHP"}{s.role && ` · ${s.role}`}</p>
-        <p className="ah-range"><span>{range(rows)}</span><span>{src}</span></p>
+        <div className="ah-range">
+          <DatePick all={pitcher.pitches} filters={filters} onFilters={onFilters} label={range(rows) || "No pitches"} />
+          <div className="segmented ah-src" role="radiogroup" aria-label="Games or bullpens">
+            {SOURCES.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={source === k} className={source === k ? "is-on" : ""} onClick={() => onSource(k)}>{l}</button>)}
+          </div>
+          {JSON.stringify({ ...filters, from: null, to: null, seasons: [], games: [] }) !== JSON.stringify({ ...NO_FILTERS }) && <span className="ah-note" title="Set in the side panel">+ side-panel filters</span>}
+        </div>
       </div>
       <div className="ah-big" title="Strikeout rate minus walk rate, per plate appearance">
         <span>K − BB%</span><b className={s.kbb == null ? "na" : "gold"}>{pct(s.kbb)}</b>

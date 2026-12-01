@@ -59,7 +59,7 @@ function buildStatic(scene: THREE.Scene) {
   }
 }
 
-/** One pitch through the 3D strike zone: its path in, through and out, the part inside the zone in gold, a ball every 2 ms. */
+/** One pitch through the 3D strike zone, true to scale: 2.9 in ball, 17 in plate, the part where any of the ball is in the zone in gold, a ball every 2 ms. */
 export default function ZoneScene({ coeffs, color, pass, cam }: { coeffs: Coeffs | null; color: string; pass: ZonePass | null; cam: ZoneCam }) {
   const host = useRef<HTMLDivElement>(null);
   const ctx = useRef<{ cam: THREE.PerspectiveCamera; controls: OrbitControls; dyn: THREE.Group } | null>(null);
@@ -113,6 +113,7 @@ export default function ZoneScene({ coeffs, color, pass, cam }: { coeffs: Coeffs
       const m = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 24, 16), new THREE.MeshStandardMaterial({ color: hex, roughness: 0.35, emissive: hex, emissiveIntensity: 0.25 }));
       m.position.copy(v3(pt)); c.dyn.add(m);
     };
+    if (pass && !pass.enter) mark(pass.closest.p, 0xef5350);
     if (pass?.enter) mark(pass.enter.p, 0x66bb6a);
     if (pass?.exit) mark(pass.exit.p, 0xef5350);
     const front = timeAtDist(coeffs, PLATE_X);
