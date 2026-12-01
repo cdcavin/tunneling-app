@@ -97,6 +97,15 @@ function Tendencies({ misses, types, hand }: { misses: Miss[]; types: string[]; 
 /** One charted pitch: miss to the target box (the paper-chart definition) plus its offset from the box's center. */
 interface Miss { r: PitchRow; c: Call; miss: number; arm: number; up: number }
 
+const COUNTS: [string, string, string][] = [["all", "All counts", "Every count"], ["first", "0-0", "First pitch"], ["ahead", "Ahead", "More strikes than balls"],
+  ["even", "Even", "Same balls and strikes, 0-0 included"], ["behind", "Behind", "More balls than strikes"], ["two", "2 strikes", "Any count with 2 strikes"]];
+function countOk(count: string | undefined, f: string): boolean {
+  if (f === "all") return true;
+  const m = (count ?? "").match(/^(\d)-(\d)$/);
+  if (!m) return false;
+  const b = +m[1], s = +m[2];
+  return f === "first" ? b === 0 && s === 0 : f === "ahead" ? s > b : f === "even" ? s === b : f === "behind" ? b > s : s === 2;
+}
 const avg = (xs: number[]) => (xs.length ? xs.reduce((p, q) => p + q, 0) / xs.length : null);
 const median = (xs: number[]) => { if (!xs.length) return null; const s = [...xs].sort((p, q) => p - q); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const pct = (p: number, q: number) => (q ? `${((p / q) * 100).toFixed(0)}%` : "—");
@@ -106,6 +115,8 @@ export default function Command({ rows, throws }: { rows: PitchRow[]; throws: "R
   const calls = useCalls();
   const [pick, setPick] = useState<Miss | null>(null);
   const [hand, setHand] = useState<"Left" | "Right">("Right");
+  const [pType, setPType] = useState<string>("all");
+  const [pCount, setPCount] = useState<string>("all");
   const arm = throws === "Left" ? -1 : 1;   // PlateLocSide + = third-base side = a righty's arm side
   const misses = useMemo(() => {
     const out: Miss[] = [];
@@ -141,6 +152,7 @@ export default function Command({ rows, throws }: { rows: PitchRow[]; throws: "R
     );
   }
 
+  const shown = misses.filter((m) => (pType === "all" || m.r.type === pType) && countOk(m.r.count, pCount));
   const R = 30;                      // plot reaches ±30 in from the target's center
   const S = 340, c0 = S / 2, k = (S / 2 - 16) / R;
   const line = (label: string, g: Miss[], color?: string) => {
@@ -179,7 +191,16 @@ export default function Command({ rows, throws }: { rows: PitchRow[]; throws: "R
       </div>
       <div className="ap-row cmd-row">
         <div className="card cmd-plot">
-          <div className="sec-title">Where misses go <span className="ars-sub">arm side always to the right · from the center of the called spot</span></div>
+          <div className="sec-title">Where misses go <span className="ars-sub">arm side always to the right · from the center of the called spot · {shown.length} of {misses.length} shown</span></div>
+          <div className="cmd-filters">
+            <div className="segmented" role="radiogroup" aria-label="Pitch type">
+              <button type="button" role="radio" aria-checked={pType === "all"} className={pType === "all" ? "is-on" : ""} onClick={() => setPType("all")}>All</button>
+              {types.map((t) => <button key={t} type="button" role="radio" aria-checked={pType === t} className={pType === t ? "is-on" : ""} onClick={() => setPType(t)}><i className="cmd-dotkey" style={{ background: pitchColor(t) }} />{pitchAbbr(t)}</button>)}
+            </div>
+            <div className="segmented" role="radiogroup" aria-label="Count">
+              {COUNTS.map(([k, l, t]) => <button key={k} type="button" role="radio" aria-checked={pCount === k} className={pCount === k ? "is-on" : ""} title={t} onClick={() => setPCount(k)}>{l}</button>)}
+            </div>
+          </div>
           <svg viewBox={`0 0 ${S} ${S}`} role="img" aria-label="Miss plot: each pitch's offset from its target">
             {[6, 12, 18, 24].map((r) => <circle key={r} cx={c0} cy={c0} r={r * k} className="cmd-ring" />)}
             {[6, 12, 18, 24].map((r) => <text key={r} className="cmd-ringlabel" x={c0 + 3} y={c0 - r * k - 2}>{r}″</text>)}
@@ -188,7 +209,8 @@ export default function Command({ rows, throws }: { rows: PitchRow[]; throws: "R
             <text className="cmd-side" x={10} y={S - 8}>◀ Glove side</text>
             <text className="cmd-side" x={S - 10} y={S - 8} textAnchor="end">Arm side ▶</text>
             <text className="cmd-side" x={c0 + 6} y={18}>High ▲</text>
-            {misses.map((m) => {
+            {shown.length === 0 && <text className="cmd-side" x={c0} y={c0 - 10} textAnchor="middle">No charted pitches match</text>}
+            {shown.map((m) => {
               const x = c0 + Math.max(-R, Math.min(R, m.arm)) * k, y = c0 - Math.max(-R, Math.min(R, m.up)) * k;
               return <circle key={m.r.id} cx={x} cy={y} r={pick?.r.id === m.r.id ? 6 : 3.6} fill={pitchColor(m.r.type)} className={`cmd-dot${m.miss === 0 ? " hit" : ""}`} onClick={() => setPick(m)} />;
             })}

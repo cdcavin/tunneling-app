@@ -392,10 +392,12 @@ button.link:hover { text-decoration: underline; }
 
 .state-msg { max-width: 60ch; margin: 15vh auto; padding: 0 20px; }
 
-@media (max-width: 1200px) {
+@media (max-width: 860px) {
   .views { grid-template-columns: 1fr; height: auto; }
   .stage { height: 52vh; min-height: 380px; }
   .video { min-height: 240px; }
+}
+@media (max-width: 1200px) {
   .cards { grid-template-columns: 1fr; }
   .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
@@ -1275,3 +1277,6 @@ button.primary.wide { width: 100%; }
 .ah-note { font-size: 11px; color: var(--muted); }
 .zp-tiles > .w2 { grid-column: span 2; }
 .zp-tiles > .w3 { grid-column: span 3; }
+.cmd-filters { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 2px 0 8px; }
+.cmd-filters .segmented button { font-size: 12px; }
+.cmd-dotkey { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: 1px; }
