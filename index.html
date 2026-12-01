@@ -19,5 +19,16 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      setTimeout(function () {
+        var root = document.getElementById("root");
+        if (!root || root.children.length) return;
+        try { if (sessionStorage.getItem("healed")) return; sessionStorage.setItem("healed", "1"); } catch (e) { return; }
+        var jobs = [];
+        if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+        if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+        Promise.all(jobs).then(function () { location.reload(); }, function () { location.reload(); });
+      }, 8000);
+    </script>
   </body>
 </html>
