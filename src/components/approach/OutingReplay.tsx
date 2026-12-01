@@ -35,9 +35,9 @@ function CallZone({ list, i, calls }: { list: PitchRow[]; i: number; calls: Reco
         const tx = x((box.x0 + box.x1) / 2), ty = y((box.y0 + box.y1) / 2);
         return (
           <g className="or-target" pointerEvents="none">
-            <circle cx={tx} cy={ty} r={10} /><circle cx={tx} cy={ty} r={4.5} />
-            <line x1={tx - 15} x2={tx - 6} y1={ty} y2={ty} /><line x1={tx + 6} x2={tx + 15} y1={ty} y2={ty} />
-            <line x1={tx} x2={tx} y1={ty - 15} y2={ty - 6} /><line x1={tx} x2={tx} y1={ty + 6} y2={ty + 15} />
+            <circle cx={tx} cy={ty} r={4.5} /><circle cx={tx} cy={ty} r={1.6} />
+            <line x1={tx - 8} x2={tx - 5.5} y1={ty} y2={ty} /><line x1={tx + 5.5} x2={tx + 8} y1={ty} y2={ty} />
+            <line x1={tx} x2={tx} y1={ty - 8} y2={ty - 5.5} /><line x1={tx} x2={tx} y1={ty + 5.5} y2={ty + 8} />
           </g>
         );
       })()}

@@ -1287,7 +1287,7 @@ button.primary.wide { width: 100%; }
 .tend-key i { width: 12px; height: 10px; border-radius: 2px; display: inline-block; }
 .tend-dir { color: var(--muted); }
 .tend-good { color: #6fd39a; } .tend-bad { color: #f08a86; }
-.or-target circle, .or-target line { fill: none; stroke: #eaaa00; stroke-width: 2; }
+.or-target circle, .or-target line { fill: none; stroke: #eaaa00; stroke-width: 1.5; }
 .or-target circle:last-of-type { fill: #eaaa00; }
 .or-code { color: var(--muted); font-weight: 400; margin-left: 4px; }
 .tc-pin-flag { fill: #0b1626; font: 700 10px var(--font-cond, system-ui); pointer-events: none; }
@@ -1316,3 +1316,27 @@ button.primary.wide { width: 100%; }
 .tend-list li i { width: 8px; height: 8px; border-radius: 50%; }
 .tend-list li b { margin-left: auto; font-weight: 600; }
 .tend-key-ar { width: 16px !important; height: 2px !important; background: #ff8a4c; }
+
+.bp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; margin-top: 6px; }
+.bp { background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+.bp-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.bp-head i { width: 10px; height: 10px; border-radius: 50%; }
+.bp-head b { font: 600 15px var(--font-cond); color: var(--ink); }
+.bp-head span { margin-left: auto; font-size: 12px; color: var(--muted); }
+.bp-body { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: center; }
+.bp-tgt { width: 150px; height: 150px; display: block; }
+.bp-ring { fill: none; stroke: rgba(238, 242, 248, 0.16); stroke-width: 1; }
+.bp-ring.r6 { fill: rgba(63, 166, 107, 0.08); stroke: rgba(63, 166, 107, 0.45); }
+.bp-ring.r12 { stroke: rgba(238, 242, 248, 0.28); stroke-dasharray: 3 3; }
+.bp-ax { stroke: rgba(238, 242, 248, 0.08); }
+.bp-pt { opacity: 0.45; }
+.bp-arrow { stroke: #ff8a4c; stroke-width: 2.4; stroke-linecap: round; }
+.bp-rl { fill: var(--muted); font: 500 9px var(--font-cond); }
+.bp-stats { display: flex; flex-direction: column; gap: 6px; }
+.bp-big span { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.bp-big b { font: 700 28px var(--font-cond); line-height: 1; }
+.bp-big small { font-size: 16px; }
+.bp-kv { display: grid; grid-template-columns: auto auto; gap: 2px 10px; font-size: 12.5px; }
+.bp-kv span { color: var(--muted); }
+.bp-kv b { color: var(--ink); font-weight: 600; text-align: right; }
+.bp-dir { margin: 0; font-size: 12px; color: var(--ink-2); }

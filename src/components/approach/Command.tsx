@@ -134,6 +134,47 @@ function Tendencies({ misses, types, hand }: { misses: Miss[]; types: string[]; 
   );
 }
 
+/** One card per pitch: how far off the called spot he is on average, how often he hits it, and which way he misses (arm side to the right). */
+function ByPitch({ misses, types }: { misses: Miss[]; types: string[] }) {
+  const S = 150, c0 = S / 2, R = 18, k = (S / 2 - 6) / R;
+  const px = (v: number) => c0 + Math.max(-R, Math.min(R, v)) * k, py = (v: number) => c0 - Math.max(-R, Math.min(R, v)) * k;
+  return (
+    <div className="bp-grid">
+      {types.map((t) => {
+        const g = misses.filter((m) => m.r.type === t), ms = g.map((m) => m.miss);
+        const am = avg(ms) ?? 0, a = avg(g.map((m) => m.arm)) ?? 0, u = avg(g.map((m) => m.up)) ?? 0;
+        const col = pitchColor(t), mk = `bp-ah-${t.replace(/\W/g, "")}`;
+        return (
+          <div key={t} className="bp">
+            <div className="bp-head"><i style={{ background: col }} /><b>{t}</b><span>{g.length} charted</span></div>
+            <div className="bp-body">
+              <svg className="bp-tgt" viewBox={`0 0 ${S} ${S}`} role="img" aria-label={`${t}: average miss ${a.toFixed(1)} in arm side, ${u.toFixed(1)} in up`}>
+                <defs><marker id={mk} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="3.5" markerHeight="3.5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ff8a4c" /></marker></defs>
+                {[18, 12, 6].map((r) => <circle key={r} cx={c0} cy={c0} r={r * k} className={`bp-ring r${r}`} />)}
+                <line x1={c0} x2={c0} y1={4} y2={S - 4} className="bp-ax" /><line y1={c0} y2={c0} x1={4} x2={S - 4} className="bp-ax" />
+                {g.map((m) => <circle key={m.r.id} cx={px(m.arm)} cy={py(m.up)} r={2.2} className="bp-pt" style={{ fill: col }} />)}
+                {Math.hypot(a, u) >= 0.75 && <line x1={c0} y1={c0} x2={px(a)} y2={py(u)} className="bp-arrow" markerEnd={`url(#${mk})`} />}
+                <circle cx={c0} cy={c0} r={2.6} className="tend-tgt" />
+                <text x={c0 + 6 * k * 0.71 + 2} y={c0 - 6 * k * 0.71 - 2} className="bp-rl">6″</text><text x={c0 + 12 * k * 0.71 + 2} y={c0 - 12 * k * 0.71 - 2} className="bp-rl">12″</text>
+                <text x={S - 4} y={S - 4} textAnchor="end" className="bp-rl">arm →</text>
+              </svg>
+              <div className="bp-stats">
+                <div className="bp-big"><span>Avg miss</span><b style={{ color: binOf(am)[1] }}>{am.toFixed(1)}<small>″</small></b></div>
+                <div className="bp-kv">
+                  <span>Hit the spot</span><b>{pct(ms.filter((m) => m === 0).length, ms.length)}</b>
+                  <span>Within 6″</span><b>{pct(ms.filter((m) => m <= 6).length, ms.length)}</b>
+                  <span>Over 12″ off</span><b>{pct(ms.filter((m) => m > 12).length, ms.length)}</b>
+                </div>
+                <p className="bp-dir">{lean(a, u).replace("Usual miss direction: ", "Misses ").replace("No usual miss direction: misses spread evenly", "No one direction")}</p>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** One charted pitch: miss to the target box (the paper-chart definition) plus its offset from the box's center. */
 interface Miss { r: PitchRow; c: Call; miss: number; arm: number; up: number }
 
@@ -218,6 +259,10 @@ export default function Command({ rows, throws }: { rows: PitchRow[]; throws: "R
         <h2>Command</h2>
         <span className="hint">Every charted pitch vs the catcher's called spot. {misses.length} of {rows.length} pitches in these filters have a call.</span>
       </header>
+      <div className="card">
+        <div className="sec-title">Command by pitch <span className="ars-sub">every charted pitch, both hitter sides · dots = each pitch from the center of its called spot · arrow = his average miss · arm side to the right</span></div>
+        <ByPitch misses={misses} types={types} />
+      </div>
       <OutingReplay rows={rows} calls={calls} />
       <div className="card">
         <div className="tend-top">
