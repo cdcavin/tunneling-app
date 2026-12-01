@@ -11,6 +11,7 @@ import { ArsenalMovement, VeloRidges, ZoneHeatmaps } from "./ArsenalCharts";
 import PitchVideo from "./PitchVideo";
 import ArsenalSpin from "./ArsenalSpin";
 import ArsenalHeader from "./ArsenalHeader";
+import ZonePassCard from "./ZonePassCard";
 
 interface Props {
   data: IndexFile;
@@ -126,6 +127,7 @@ export default function ArsenalTab({ data, pitcherId, onPitcher, pitcher, loadin
               </table>
             </div>
           </section>
+          <ZonePassCard rows={dated} pensLoaded={pitcher.pitches.some((r) => r.pen)} />
           <ArsenalSpin rows={picked} lines={lines} />
         </>
       )}
