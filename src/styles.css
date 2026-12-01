@@ -1290,3 +1290,9 @@ button.primary.wide { width: 100%; }
 .or-target circle, .or-target line { fill: none; stroke: #eaaa00; stroke-width: 2; }
 .or-target circle:last-of-type { fill: #eaaa00; }
 .or-code { color: var(--muted); font-weight: 400; margin-left: 4px; }
+.tc-pin-flag { fill: #0b1626; font: 700 10px var(--font-cond, system-ui); pointer-events: none; }
+.tc-pincard { position: absolute; top: 22px; z-index: 5; width: 220px; background: #13243f; border: 1px solid; border-left-width: 3px; border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45); pointer-events: none; }
+.tc-pincard em { font-style: normal; color: #cfd8e6; }
+.tc-pincard .dim { color: var(--muted); }
+.tc-pincard i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+.tc-pincard small { color: var(--muted); margin-left: 3px; }

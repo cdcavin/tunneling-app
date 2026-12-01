@@ -11,7 +11,8 @@ export default function TrendChart({ title, unit, outs, axis, series, pins, selP
 }) {
   const [box, size] = useSize<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
-  const W = Math.max(280, size.w), H = 190, L = 44, R = 10, T = 10, B = 24;
+  const [pinHover, setPinHover] = useState<string | null>(null);
+  const W = Math.max(280, size.w), H = 204, L = 44, R = 10, T = 24, B = 24;
   const n = outs.length;
   const all = series.flatMap((s) => [...s.values.filter((v): v is number => v != null && Number.isFinite(v)), ...(s.band ?? [])]);
   if (!n || !all.length) return <figure className="tc"><figcaption>{title}</figcaption><p className="hint">No data.</p></figure>;
@@ -50,17 +51,47 @@ export default function TrendChart({ title, unit, outs, axis, series, pins, selP
                 return <g key={s.name}>{segs.map((d, k) => <path key={k} d={d} fill="none" stroke={s.color} strokeWidth={2} />)}
                   {s.values.map((v, i) => v != null && Number.isFinite(v) && <circle key={i} cx={x(i)} cy={y(v)} r={hover === i ? 4.5 : outs[i].pen ? 3.2 : 2.8} fill={outs[i].pen ? "#0f1d33" : s.color} stroke={s.color} strokeWidth={outs[i].pen ? 1.6 : 0} />)}</g>;
               })())}
-          {pins.map((p) => (
-            <g key={p.id} className={`tc-pin${selPin === p.id ? " is-on" : ""}`} onClick={() => onPin(p.id)}>
-              <line x1={pinX(p)} x2={pinX(p)} y1={T} y2={H - B} stroke={pinColor(p.kind)} strokeWidth={selPin === p.id ? 2.5 : 1.5} strokeDasharray="4 3" />
-              <rect x={pinX(p) - 6} y={T - 2} width={12} height={H - B - T + 4} fill="transparent"><title>{`${pinLabel(p.kind)} · ${p.date}${p.pitch ? ` · ${p.pitch}` : ""}${p.note ? ` · ${p.note}` : ""}`}</title></rect>
-              <circle cx={pinX(p)} cy={T + 2} r={4} fill={pinColor(p.kind)} />
-            </g>
-          ))}
+          {pins.map((p) => {
+            const px = pinX(p), on = selPin === p.id, lab = pinLabel(p.kind), fw = lab.length * 6.2 + 12;
+            const fx = Math.min(W - R - fw, Math.max(L, px - fw / 2));
+            return (
+              <g key={p.id} className={`tc-pin${on ? " is-on" : ""}`} onClick={() => onPin(p.id)} onMouseEnter={() => setPinHover(p.id)} onMouseLeave={() => setPinHover(null)}>
+                {on && <rect x={px} y={T} width={Math.max(0, W - R - px)} height={H - B - T} fill={pinColor(p.kind)} opacity={0.07} />}
+                <line x1={px} x2={px} y1={18} y2={H - B} stroke={pinColor(p.kind)} strokeWidth={on ? 3 : 2} />
+                <rect x={px - 7} y={T} width={14} height={H - B - T} fill="transparent" />
+                <rect x={fx} y={2} width={fw} height={16} rx={4} fill={pinColor(p.kind)} />
+                <text x={fx + fw / 2} y={13.5} textAnchor="middle" className="tc-pin-flag">{lab}</text>
+              </g>
+            );
+          })}
           {xt.map((t) => <text key={`d${t.d}`} className="tc-tick" x={L + IN + t.at * PW} y={H - 6} textAnchor="middle">{t.label}</text>)}
           {hover != null && <line className="tc-hover" x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} />}
         </svg>
-        {hover != null && (
+        {(() => {
+          const p = pins.find((q) => q.id === (pinHover ?? selPin));
+          if (!p) return null;
+          const after = outs.map((o, i) => (o.date >= p.date ? i : -1)).filter((i) => i >= 0), before = outs.map((o, i) => (o.date < p.date ? i : -1)).filter((i) => i >= 0);
+          const mean = (s: Series, idx: number[]) => { const v = idx.map((i) => s.values[i]).filter((x): x is number => x != null && Number.isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+          const left = Math.min(W - 230, Math.max(0, pinX(p) + 8));
+          return (
+            <div className="tc-pincard" style={{ left, borderColor: pinColor(p.kind) }}>
+              <b>Since {pinLabel(p.kind).toLowerCase()} · {p.date}</b>
+              {p.note && <em>{p.note}</em>}
+              {!after.length ? <span className="dim">No outings since this pin yet.</span> : (
+                <>
+                  <span className="dim">{after.length} outing{after.length === 1 ? "" : "s"} since · vs {before.length} before (in this range)</span>
+                  {series.map((sr) => {
+                    const a = mean(sr, after), b0 = mean(sr, before);
+                    if (a == null) return null;
+                    const d = b0 == null ? null : a - b0;
+                    return <span key={sr.name}><i style={{ background: sr.color }} />{sr.name}: <b>{fmt(a)}</b>{d != null && <small> {fmt(Math.abs(d)) === fmt(0) ? "no change" : `${d > 0 ? "+" : "−"}${fmt(Math.abs(d))} vs before`}</small>}</span>;
+                  })}
+                </>
+              )}
+            </div>
+          );
+        })()}
+        {hover != null && !pinHover && (
           <div className="tc-tip" style={{ left: Math.min(W - 170, Math.max(0, x(hover) + 10)) }}>
             <b>{outs[hover].date} {outs[hover].pen ? "· bullpen" : `vs ${outs[hover].opp}`}</b>
             {series.map((s) => s.values[hover] != null && <span key={s.name}><i style={{ background: s.color }} />{s.name}: {fmt(s.values[hover]!)}</span>)}

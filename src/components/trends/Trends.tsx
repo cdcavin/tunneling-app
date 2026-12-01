@@ -78,8 +78,8 @@ export default function Trends({ data, pitcherId, onPitcher, pitcher, loading, f
   const outs = useMemo(() => allOuts.filter((o) => inWr(o.date)), [allOuts, wr]);
   const gameOuts = useMemo(() => allGameOuts.filter((o) => inWr(o.date)), [allGameOuts, wr]);
   const wEvents = useMemo(() => events.filter((e) => inWr(e.date)), [events, wr]);
-  const axis = useMemo(() => makeAxis([...outs, ...gameOuts].map((o) => o.date).concat(wEvents.map((e) => e.date), wr && (outs.length || wEvents.length) ? [wr.from, wr.to] : [])), [outs, gameOuts, wEvents, wr]);
-  const wPins = pins.filter((p) => inWr(p.date));
+  const wPins = useMemo(() => pins.filter((p) => inWr(p.date) || (p.date > lastDay && (!wr || wr.to >= lastDay))), [pins, wr, lastDay]);
+  const axis = useMemo(() => makeAxis([...outs, ...gameOuts].map((o) => o.date).concat(wEvents.map((e) => e.date), wPins.map((p) => p.date), wr && (outs.length || wEvents.length) ? [wr.from, wr.to] : [])), [outs, gameOuts, wEvents, wr, wPins]);
   const common = { outs, axis, pins: wPins, selPin, onPin: (id: string) => setSelPin((p) => (p === id ? null : id)) };
 
   const addPin = async () => {
