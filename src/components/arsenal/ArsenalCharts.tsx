@@ -126,7 +126,16 @@ export function VeloRidges({ rows, lines }: { rows: PitchRow[]; lines: ArsenalLi
 
 // ── Heatmaps: one per pitch type, pitcher's view, smooth density contours ──
 
-const RAMP = ["#1f4a7a", "#2a7a9a", "#3fa65a", "#b9d45a", "#f0c35b", "#ec8a4c", "#d9443f"];
+const STOPS = ["#3b5b92", "#8fb1d9", "#f2f2f2", "#f0a07a", "#c7372f"];
+const LEVELS = 24;
+const hexRgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+/** Savant-style ramp: blue (rare) → white → red (where he lives), smooth. t is the share of this map's peak. */
+function heatColor(t: number): string {
+  const n = STOPS.length - 1, i = Math.min(n - 1, Math.floor(t * n)), f = t * n - i;
+  const a = hexRgb(STOPS[i]), b = hexRgb(STOPS[i + 1]);
+  return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(",")})`;
+}
+const RAMP = Array.from({ length: LEVELS }, (_, i) => (i + 1) / (LEVELS + 1));
 const MIN_N = 5;
 
 function ringsToPath(coords: number[][][][]): string {
@@ -139,13 +148,13 @@ function ZoneMap({ type, rows, layer }: { type: string; rows: PitchRow[]; layer:
   const px = (side: number) => ((side + SIDE) / (2 * SIDE)) * W;            // pitcher's view: third-base side on the right
   const py = (h: number) => ((HHI - h) / (HHI - HLO)) * H;
   const pts = rows.filter(LAYERS[layer].keep);
-  // Bands at fixed fractions of this map's peak (1/8 … 7/8), so each color always means the same share of the peak.
+  // 24 thin bands at fixed fractions of this map's peak, so each color always means the same share of the peak.
   const bands = useMemo(() => {
     if (pts.length < MIN_N) return [];
     const gen = contourDensity<PitchRow>().x((r) => px(r.side)).y((r) => py(r.height)).size([W, H]).bandwidth((0.29 * W) / (2 * SIDE));
     // d3-contour 4 has density.contours(); @types/d3-contour 3 doesn't know it yet.
     const dens = (gen as unknown as { contours: (d: PitchRow[]) => ((v: number) => ContourMultiPolygon) & { max: number } }).contours(pts);
-    return RAMP.map((_, i) => dens((dens.max * (i + 1)) / (RAMP.length + 1)));
+    return RAMP.map((t) => dens(dens.max * t));
   },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pts]);
@@ -158,7 +167,7 @@ function ZoneMap({ type, rows, layer }: { type: string; rows: PitchRow[]; layer:
         <defs><clipPath id={id}><rect width={W} height={H} rx={4} /></clipPath></defs>
         <rect className="ars-zone-bg" width={W} height={H} rx={4} />
         <g clipPath={`url(#${id})`}>
-          {bands.map((b, i) => <path key={i} d={ringsToPath(b.coordinates as unknown as number[][][][])} fill={RAMP[Math.min(i, RAMP.length - 1)]} fillOpacity={0.85} />)}
+          {bands.map((b, i) => <path key={i} d={ringsToPath(b.coordinates as unknown as number[][][][])} fill={heatColor(RAMP[i])} fillOpacity={0.2 + 0.75 * RAMP[i]} />)}
           {pts.length < MIN_N && pts.map((r) => <circle key={r.id} cx={px(r.side)} cy={py(r.height)} r={3} className="ars-zone-dot" />)}
         </g>
         <rect className="ars-zone-box" x={zx} y={zy} width={zw} height={zh} />
@@ -189,6 +198,9 @@ export function ZoneHeatmaps({ rows, types }: { rows: PitchRow[]; types: string[
             <button key={k} type="button" role="radio" aria-checked={layer === k} className={layer === k ? "is-on" : ""} onClick={() => setLayer(k)} title={LAYERS[k].help}>{LAYERS[k].label}</button>
           ))}
         </div>
+        <span className="ars-heat-key" title="Shading is relative within each map: red is where that pitch goes most, blue is rare.">
+          rare<i style={{ background: `linear-gradient(90deg, ${STOPS.join(", ")})` }} />most
+        </span>
       </div>
       <div className="ars-zone-grid" style={{ gridTemplateColumns: `repeat(${types.length <= 4 ? 2 : 3}, minmax(0, 1fr))` }} title={`${LAYERS[layer].help} Shading is relative within each map.`}>
         {types.map((t) => <ZoneMap key={t} type={t} rows={sel.filter((r) => r.type === t)} layer={layer} />)}

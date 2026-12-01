@@ -10,6 +10,7 @@ import type { IndexFile, Pitcher, PitchRow } from "../../lib/types";
 import { ArsenalMovement, VeloRidges, ZoneHeatmaps } from "./ArsenalCharts";
 import PitchVideo from "./PitchVideo";
 import ArsenalSpin from "./ArsenalSpin";
+import ArsenalHeader from "./ArsenalHeader";
 
 interface Props {
   data: IndexFile;
@@ -99,6 +100,7 @@ export default function ArsenalTab({ data, pitcherId, onPitcher, pitcher, loadin
         </section>
       </aside>
       <main className="ars-main">
+      {pitcher && dated.length > 0 && <ArsenalHeader pitcher={pitcher} rows={dated} />}
       {pitcher && picked.length === 0 && <p className="hint ars-empty">No pitches match these filters{outline && " inside the outline"}.</p>}
       {pitcher && picked.length > 0 && (
         <>
