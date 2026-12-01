@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { PitchRow } from "../../lib/types";
 import { pitchAbbr, pitchColor } from "../../lib/pitchColors";
 import { ZONE } from "../../lib/grid";
-import { callLabel, missInches, targetBox, type Call } from "../../lib/calls";
+import { callLabel, missInches, spotWords, targetBox, type Call } from "../../lib/calls";
 import { PitchClip } from "../arsenal/PitchVideo";
 
 const order = (a: PitchRow, b: PitchRow) =>
@@ -31,6 +31,16 @@ function CallZone({ list, i, calls }: { list: PitchRow[]; i: number; calls: Reco
       <line className="ars-zone-third" x1={zx} x2={zx + zw} y1={zy + zh / 2} y2={zy + zh / 2} />
       <path className="ars-plate" d={`M${zx},${H + 3} L${zx + zw},${H + 3} L${zx + zw},${H + 7} L${zx + zw / 2},${H + 13} L${zx},${H + 7} Z`} />
       {ab.map((p, k) => <g key={p.id}><circle cx={cx(x(p.side))} cy={cy(y(p.height))} r={7} className="or-prev" /><text className="or-prev-n" x={cx(x(p.side))} y={cy(y(p.height)) + 3.5} textAnchor="middle">{(p.pitchNo ?? k + 1)}</text></g>)}
+      {box && (() => {
+        const tx = x((box.x0 + box.x1) / 2), ty = y((box.y0 + box.y1) / 2);
+        return (
+          <g className="or-target" pointerEvents="none">
+            <circle cx={tx} cy={ty} r={10} /><circle cx={tx} cy={ty} r={4.5} />
+            <line x1={tx - 15} x2={tx - 6} y1={ty} y2={ty} /><line x1={tx + 6} x2={tx + 15} y1={ty} y2={ty} />
+            <line x1={tx} x2={tx} y1={ty - 15} y2={ty - 6} /><line x1={tx} x2={tx} y1={ty + 6} y2={ty + 15} />
+          </g>
+        );
+      })()}
       {r && near && missInches(r, c)! > 0 && <line className="or-miss" x1={x(near[0])} y1={y(near[1])} x2={cx(x(r.side))} y2={cy(y(r.height))} />}
       {r && <circle cx={cx(x(r.side))} cy={cy(y(r.height))} r={9} fill={pitchColor(r.type)} className="or-cur" />}
     </svg>
@@ -86,7 +96,7 @@ export default function OutingReplay({ rows, calls }: { rows: PitchRow[]; calls:
             <div className="or-facts">
               <div><span>Pitch</span><b><i style={{ background: pitchColor(cur.type) }} />{cur.type} · {cur.velo.toFixed(1)}</b></div>
               <div><span>{inn(cur)} · count</span><b>{cur.count ?? "—"} {cur.batterSide && `· ${cur.batterSide === "Left" ? "LHH" : "RHH"}`}</b></div>
-              <div><span>Called</span><b>{c ? callLabel(c) : "not charted"}</b></div>
+              <div><span>Target</span><b>{c ? <>{spotWords(c.loc) || callLabel(c)} <small className="or-code">{callLabel(c)}</small></> : "not charted"}</b></div>
               <div><span>Missed by</span><b className={miss === 0 ? "or-hit" : ""}>{miss == null ? "—" : miss === 0 ? "Hit the spot" : `${miss.toFixed(1)}″`}</b></div>
               <div><span>Result</span><b>{cur.call}{cur.result && cur.result !== "Undefined" ? ` · ${cur.result}` : ""}</b></div>
             </div>

@@ -1054,13 +1054,13 @@ button.primary.wide { width: 100%; }
   .ap-below { padding: 18px 16px 32px; }
   .subtabs { display: none; }
 }
-.tend-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; margin: 6px 0 8px; }
+.tend-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 12px; margin: 6px 0 8px; }
 .tend { background: var(--bg); border-radius: 8px; padding: 10px 12px; }
 .tend-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .tend-head i { width: 10px; height: 10px; border-radius: 50%; }
 .tend-head b { font: 600 15px var(--font-cond); color: var(--ink); }
 .tend-head span { margin-left: auto; font-size: 12px; color: var(--muted); }
-.tend-v { fill: var(--ink); font: 600 13px var(--font-cond); }
+.tend-v { fill: #0b1626; font: 700 13px var(--font-cond); }
 .tend-side p { margin: 0 0 5px; font-size: 12.5px; color: var(--ink-2); line-height: 1.4; }
 .tend-good { color: #f07c78; font-weight: 600; }
 .tend-bad { color: #7fa9f0; font-weight: 600; }
@@ -1097,12 +1097,13 @@ button.primary.wide { width: 100%; }
 @media (max-width: 760px) { .or-body { grid-template-columns: 1fr; } .or-zone { max-width: 260px; margin: 0 auto; } .tend-grid { grid-template-columns: 1fr; } .tend-body { grid-template-columns: 1fr; } .tend-map { margin: 0 auto; } }
 .tend-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
 .tend-top .segmented { margin: 0; }
-.tend-body { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 14px; align-items: start; }
-.tend-map { width: 240px; height: auto; display: block; }
-.tend-cell { stroke: rgba(238, 242, 248, 0.25); stroke-width: 1; }
+.tend-body { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 14px; align-items: start; }
+.tend-map { width: 280px; height: auto; display: block; }
+.tend-cell { stroke: rgba(11, 22, 38, 0.9); stroke-width: 1.5; }
+.tend-cell.empty { stroke: rgba(238, 242, 248, 0.22); stroke-dasharray: 3 3; }
 .tend-pt { fill: rgba(238, 242, 248, 0.35); }
 .tend-arrow-l { stroke: #ffffff; stroke-width: 1.8; }
-.tend-v { fill: #ffffff; font: 700 12px var(--font-cond); paint-order: stroke; stroke: rgba(10, 22, 40, 0.85); stroke-width: 3px; }
+.tend-v { fill: #0b1626; font: 700 12px var(--font-cond); }
 
 /* Arsenal, v4: movement plot in the left panel (like the tunneling page); velo and heatmaps share the main row and fill it; table below. */
 .ars-main { display: block; }
@@ -1280,3 +1281,12 @@ button.primary.wide { width: 100%; }
 .cmd-filters { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 2px 0 8px; }
 .cmd-filters .segmented button { font-size: 12px; }
 .cmd-dotkey { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: 1px; }
+.tend-n { fill: #0b1626; font: 500 9.5px var(--font-cond); opacity: 0.8; }
+.tend-n.dim { fill: var(--muted); opacity: 1; font-size: 11px; }
+.tend-key { display: inline-flex; align-items: center; gap: 4px; margin: 0 6px; }
+.tend-key i { width: 12px; height: 10px; border-radius: 2px; display: inline-block; }
+.tend-dir { color: var(--muted); }
+.tend-good { color: #6fd39a; } .tend-bad { color: #f08a86; }
+.or-target circle, .or-target line { fill: none; stroke: #eaaa00; stroke-width: 2; }
+.or-target circle:last-of-type { fill: #eaaa00; }
+.or-code { color: var(--muted); font-weight: 400; margin-left: 4px; }

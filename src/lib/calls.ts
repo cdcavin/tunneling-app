@@ -62,3 +62,7 @@ export function missInches(r: PitchRow, c: Call | undefined): number | null {
 
 /** "SL GL" from "SLGL": type and location, spaced. */
 export const callLabel = (c: Call) => `${c.type} ${c.loc}`.trim();
+
+const SPOT_WORDS: Record<string, string> = { "4": "up away", M: "up middle", MK: "up middle", "1": "up in", "3": "down away", G: "down middle", GL: "down middle", "2": "down in", "7": "above the zone", "6": "below the zone", "5": "off the away edge" };
+/** The called spot in words, e.g. "down middle", or "" if the code isn't one of the chart's spots. */
+export const spotWords = (loc: string) => SPOT_WORDS[loc.toUpperCase().replace(/[CD?]+$/, "").trim()] ?? "";

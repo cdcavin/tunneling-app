@@ -19,19 +19,21 @@ function lean(arm: number | null, up: number | null) {
   const parts: string[] = [];
   if (arm != null && Math.abs(arm) >= 1) parts.push(`${Math.abs(arm).toFixed(1)}″ ${arm > 0 ? "arm side" : "glove side"}`);
   if (up != null && Math.abs(up) >= 1) parts.push(`${Math.abs(up).toFixed(1)}″ ${up > 0 ? "up" : "down"}`);
-  return parts.length ? `Misses ${parts.join(" and ")} on average` : "No clear lean: misses spread evenly";
+  return parts.length ? `Usual miss direction: ${parts.join(" and ")}` : "No usual miss direction: misses spread evenly";
 }
 
+/** Average miss from the called spot, binned so a color always means the same distance. */
+const BINS: [number, string, string][] = [[3, "#3fa66b", "≤ 3″"], [6, "#b9c94a", "3–6″"], [10, "#e8a33d", "6–10″"], [Infinity, "#d9534f", "10″+"]];
+const binOf = (v: number) => BINS.find(([hi]) => v <= hi)!;
+
 /**
- * One strike zone per pitch (catcher's view) for one hitter side: each called spot shaded by how close he gets to it
- * (red = more accurate than his own average for that pitch, blue = less), its average miss in inches, and an arrow from
- * the spot's center to where those pitches actually ended up on average.
+ * One strike zone per pitch (catcher's view) for one hitter side. Each called spot is a box colored by how far,
+ * on average, his pitches called there missed it (green = close, red = far), with the average miss and pitch count.
  */
 function Tendencies({ misses, types, hand }: { misses: Miss[]; types: string[]; hand: "Left" | "Right" }) {
-  const SIDE = 1.7, TOP = 4.3, BOT = 0.7;            // tight around the zone and the off-zone spots (6 in outside it)
+  const SIDE = 1.7, TOP = 4.3, BOT = 0.7;
   const W = 240, PX = W / (2 * SIDE), H = (TOP - BOT) * PX;
   const x = (side: number) => (SIDE - side) * PX, y = (h: number) => (TOP - h) * PX;
-  const clx = (v: number) => Math.max(4, Math.min(W - 4, v)), cly = (v: number) => Math.max(4, Math.min(H - 4, v));
   const zx = x(ZONE.halfWidth), zw = x(-ZONE.halfWidth) - zx, zy = y(ZONE.top), zh = y(ZONE.bottom) - zy;
   return (
     <div className="tend-grid">
@@ -44,47 +46,42 @@ function Tendencies({ misses, types, hand }: { misses: Miss[]; types: string[]; 
         const a = avg(g.map((m) => m.arm)), u = avg(g.map((m) => m.up));
         const cells = SPOTS.map((sp) => {
           const h = g.filter((m) => spotOf(m.c.loc) === sp);
-          const box = targetBox(sp.code[0], hand);
-          return { sp, box, n: h.length, miss: avg(h.map((m) => m.miss)), side: avg(h.map((m) => m.r.side)), height: avg(h.map((m) => m.r.height)), pts: h };
+          return { sp, box: targetBox(sp.code[0], hand), n: h.length, miss: avg(h.map((m) => m.miss)), hit: h.filter((m) => m.miss === 0).length };
         });
         const ranked = cells.filter((c) => c.n >= MIN_SPOT && c.miss != null).sort((p, q) => p.miss! - q.miss!);
-        const best = ranked[0], worst = ranked.length > 1 ? ranked[ranked.length - 1] : undefined;
-        const mk = `tend-head-${t.replace(/\W/g, "")}`;
         return (
           <div key={t} className="tend">
             <div className="tend-head"><i style={{ background: pitchColor(t) }} /><b>{t}</b><span>{g.length} charted · avg miss {all.toFixed(1)}″</span></div>
             <div className="tend-body">
-              <svg className="tend-map" viewBox={`0 0 ${W} ${H + 16}`} role="img" aria-label={`${t} vs ${hand === "Left" ? "LHH" : "RHH"}: accuracy by called spot, catcher's view`}>
-                <defs><marker id={mk} viewBox="0 0 6 6" refX="4" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#ffffff" /></marker></defs>
+              <svg className="tend-map" viewBox={`0 0 ${W} ${H + 16}`} role="img" aria-label={`${t} vs ${hand === "Left" ? "LHH" : "RHH"}: average miss at each called spot, catcher's view`}>
                 <rect className="ars-zone-bg" width={W} height={H} rx={4} />
-                {cells.map(({ sp, box, n, miss }) => {
+                {cells.map(({ sp, box, n, miss, hit }) => {
                   if (!box) return null;
-                  const thin = n < MIN_SPOT || miss == null;
-                  const z = thin ? 0 : Math.max(-1, Math.min(1, (all - miss!) / Math.max(3, all)));
-                  const fill = thin ? "rgba(120,140,170,0.08)" : z >= 0 ? `rgba(217,68,63,${(0.18 + 0.55 * z).toFixed(2)})` : `rgba(58,120,220,${(0.18 + 0.55 * -z).toFixed(2)})`;
-                  return <rect key={sp.label} x={x(box.x1)} y={y(box.y1)} width={x(box.x0) - x(box.x1)} height={y(box.y0) - y(box.y1)} fill={fill} className="tend-cell"><title>{`${sp.label}: ${n} charted${miss != null ? `, avg miss ${miss.toFixed(1)}″` : ""}`}</title></rect>;
-                })}
-                <rect className="ars-zone-box" x={zx} y={zy} width={zw} height={zh} pointerEvents="none" />
-                {g.map((m) => <circle key={m.r.id} cx={clx(x(m.r.side))} cy={cly(y(m.r.height))} r={1.8} className="tend-pt" />)}
-                {cells.map(({ sp, box, n, miss, side, height }) => {
-                  if (!box || n < MIN_SPOT || miss == null || side == null || height == null) return null;
-                  const bx = x((box.x0 + box.x1) / 2), by = y((box.y0 + box.y1) / 2);
-                  const ex = clx(x(side)), ey = cly(y(height));
-                  const far = Math.hypot(ex - bx, ey - by) > 6;
+                  const bx = x(box.x1), by = y(box.y1), bw = x(box.x0) - bx, bh = y(box.y0) - by;
+                  const has = n >= MIN_SPOT && miss != null;
                   return (
-                    <g key={sp.label} pointerEvents="none">
-                      {far && <line x1={bx} y1={by} x2={ex} y2={ey} className="tend-arrow-l" markerEnd={`url(#${mk})`} />}
-                      <text className="tend-v" x={bx} y={by + 4} textAnchor="middle">{miss.toFixed(1)}</text>
+                    <g key={sp.label}>
+                      <rect x={bx} y={by} width={bw} height={bh} className={`tend-cell${has ? "" : " empty"}`} fill={has ? binOf(miss!)[1] : "transparent"}>
+                        <title>{`Called ${sp.label.toLowerCase()}: ${n} pitch${n === 1 ? "" : "es"}${miss != null ? `, avg miss ${miss.toFixed(1)}″, hit the spot ${hit} of ${n}` : ""}${n > 0 && n < MIN_SPOT ? ` (needs ${MIN_SPOT}+ to grade)` : ""}`}</title>
+                      </rect>
+                      {has && <text className="tend-v" x={bx + bw / 2} y={by + bh / 2 + 1} textAnchor="middle">{miss!.toFixed(1)}″</text>}
+                      {n > 0 && <text className={`tend-n${has ? "" : " dim"}`} x={bx + bw / 2} y={by + bh / 2 + (has ? 14 : 4)} textAnchor="middle">{has ? `n=${n}` : `n=${n}`}</text>}
                     </g>
                   );
                 })}
+                <rect className="ars-zone-box" x={zx} y={zy} width={zw} height={zh} pointerEvents="none" />
                 <path className="ars-plate" d={`M${zx},${H + 3} L${zx + zw},${H + 3} L${zx + zw},${H + 7} L${zx + zw / 2},${H + 13} L${zx},${H + 7} Z`} />
               </svg>
               <div className="tend-side">
-                <p>{lean(a, u)}.</p>
-                {best && <p><span className="tend-good">Most accurate:</span> {best.sp.label.toLowerCase()} ({best.miss!.toFixed(1)}″, {best.n} pitches)</p>}
-                {worst && worst !== best && <p><span className="tend-bad">Least accurate:</span> {worst.sp.label.toLowerCase()} ({worst.miss!.toFixed(1)}″, {worst.n} pitches)</p>}
-                {!best && <p className="hint">Not enough charted pitches at any one spot yet (needs {MIN_SPOT}+).</p>}
+                {ranked.length >= 2 ? (
+                  <>
+                    <p><span className="tend-good">Closest to his spot:</span> {ranked[0].sp.label.toLowerCase()}, {ranked[0].miss!.toFixed(1)}″ off on average ({ranked[0].n} pitches)</p>
+                    <p><span className="tend-bad">Farthest from his spot:</span> {ranked[ranked.length - 1].sp.label.toLowerCase()}, {ranked[ranked.length - 1].miss!.toFixed(1)}″ off ({ranked[ranked.length - 1].n} pitches)</p>
+                  </>
+                ) : ranked.length === 1 ? (
+                  <p>Only one called spot has {MIN_SPOT}+ pitches: {ranked[0].sp.label.toLowerCase()}, {ranked[0].miss!.toFixed(1)}″ off on average.</p>
+                ) : <p className="hint">No called spot has {MIN_SPOT}+ pitches yet, so nothing is graded.</p>}
+                <p className="tend-dir">{lean(a, u)}.</p>
               </div>
             </div>
           </div>
@@ -181,13 +178,13 @@ export default function Command({ rows, throws }: { rows: PitchRow[]; throws: "R
       <OutingReplay rows={rows} calls={calls} />
       <div className="card">
         <div className="tend-top">
-          <div className="sec-title">Where each pitch misses, and where he's most accurate <span className="ars-sub">catcher's view · each box = a called spot · number = avg miss (in) · arrow = where those pitches actually went on average</span></div>
+          <div className="sec-title">How close he gets to each called spot <span className="ars-sub">catcher's view · each box is a spot the catcher called · number = how far off he was on average</span></div>
           <div className="segmented" role="radiogroup" aria-label="Hitter side">
             {(["Left", "Right"] as const).map((h) => <button key={h} type="button" role="radio" aria-checked={hand === h} className={hand === h ? "is-on" : ""} onClick={() => setHand(h)}>{h === "Left" ? "vs LHH" : "vs RHH"}</button>)}
           </div>
         </div>
         <Tendencies misses={misses} types={types} hand={hand} />
-        <p className="hint pk-key"><span className="pk-swatch good" /> more accurate than his average for that pitch <span className="pk-swatch bad" /> less accurate. Small dots = every charted pitch of that type. Spots with under {MIN_SPOT} pitches aren't shaded and get no arrow.</p>
+        <p className="hint pk-key">Avg miss from the called spot: {BINS.map(([, c, l]) => <span key={l} className="tend-key"><i style={{ background: c }} />{l}</span>)} · gray number = fewer than {MIN_SPOT} pitches called there, not graded. 0″ means it landed in the box.</p>
       </div>
       <div className="ap-row cmd-row">
         <div className="card cmd-plot">
