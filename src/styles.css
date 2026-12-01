@@ -1296,3 +1296,23 @@ button.primary.wide { width: 100%; }
 .tc-pincard .dim { color: var(--muted); }
 .tc-pincard i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
 .tc-pincard small { color: var(--muted); margin-left: 3px; }
+
+.tend-spot.can { cursor: pointer; }
+.tend-spot .tend-cell { fill: rgba(238, 242, 248, 0.03); stroke: rgba(238, 242, 248, 0.28); stroke-width: 1; }
+.tend-spot .tend-cell.empty { fill: transparent; stroke-dasharray: 3 3; stroke: rgba(238, 242, 248, 0.2); }
+.tend-spot.can:hover .tend-cell { fill: rgba(238, 242, 248, 0.08); }
+.tend-spot.is-on .tend-cell { fill: rgba(234, 170, 0, 0.1); stroke: #eaaa00; stroke-width: 1.5; stroke-dasharray: none; }
+.tend-spot.dim { opacity: 0.35; }
+.tend-spot .tend-v { font: 700 12px var(--font-cond); }
+.tend-arrow { stroke: #ff8a4c; stroke-width: 2.2; stroke-linecap: round; }
+.tend-tgt { fill: #f4f6fa; }
+.tend-ray { stroke: rgba(238, 242, 248, 0.35); stroke-width: 1; }
+.tend-dot { stroke: #0b1626; stroke-width: 1; }
+.tend-sel { font-weight: 600; color: var(--ink) !important; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tend-x { margin-left: auto; background: none; border: 1px solid rgba(238, 242, 248, 0.25); color: var(--muted); border-radius: 6px; padding: 2px 8px; font-size: 11.5px; cursor: pointer; }
+.tend-x:hover { color: var(--ink); }
+.tend-list { list-style: none; margin: 4px 0 0; padding: 0; max-height: 210px; overflow-y: auto; font-size: 12px; color: var(--ink-2); }
+.tend-list li { display: flex; align-items: center; gap: 6px; padding: 2px 0; border-bottom: 1px solid rgba(238, 242, 248, 0.06); }
+.tend-list li i { width: 8px; height: 8px; border-radius: 50%; }
+.tend-list li b { margin-left: auto; font-weight: 600; }
+.tend-key-ar { width: 16px !important; height: 2px !important; background: #ff8a4c; }
