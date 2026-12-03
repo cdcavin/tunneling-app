@@ -472,6 +472,34 @@ if MODE == "datefind":
                 print(f"   {n}: {len(df)} rows, WVU-pitcher rows {wv}, stadium {st}, date {dt}")
     sys.exit(0)
 
+if MODE == "teamcodes":
+    import csv as C
+    from collections import Counter, defaultdict
+    import sync as S
+    f = FTP(quiet=True)
+    files = [x for x in walk_v3(f) if x[1].lower().endswith(".csv") and not SKIP.search(x[1]) and x[1][:4] in ("2025", "2026") and "Private" not in x[1]]
+    rd = S.Readers(lambda quiet=False: FTP(quiet), n=8)
+    def info(x):
+        try: head = rd.head(x[0], 12000)
+        except Exception: return None
+        lines = head.decode("utf-8", "ignore").splitlines()[:4]
+        if len(lines) < 2: return None
+        r = list(C.reader(lines)); h = r[0]
+        for row in r[1:]:
+            if len(row) >= len(h) - 1:
+                d = dict(zip(h, row)); return (d.get("HomeTeam", ""), d.get("AwayTeam", ""), d.get("Stadium", ""), d.get("League", ""), d.get("Level", ""))
+        return None
+    got = [g for g in rd.map(info, files) if g]
+    games, stad, league = Counter(), defaultdict(Counter), defaultdict(Counter)
+    for h, a, st, lg, lv in got:
+        for t in (h, a):
+            if t: games[t] += 1; league[t][f"{lg}/{lv}"] += 1
+        if h and st: stad[h][st] += 1
+    print(f"{len(got)} game files read; {len(games)} team codes")
+    for t, n in sorted(games.items()):
+        print(f"{t}\t{n}\t{league[t].most_common(1)[0][0]}\t{stad[t].most_common(1)[0][0] if stad[t] else '-'}")
+    sys.exit(0)
+
 if MODE == "batpeek":
     import pandas as pd
     from collections import Counter
