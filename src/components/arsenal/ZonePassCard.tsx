@@ -40,7 +40,7 @@ function useGameWeather(r: PitchRow | null) {
 }
 
 /** Pick any pitch from a game, scrimmage or bullpen and see it go through the 3D strike zone, with how long it was in it. */
-export default function ZonePassCard({ rows, pensLoaded }: { rows: PitchRow[]; pensLoaded: boolean }) {
+export default function ZonePassCard({ rows, pensLoaded, onLoadPens }: { rows: PitchRow[]; pensLoaded: boolean; onLoadPens?: () => void }) {
   const have = useMemo(() => new Set(rows.map(srcOf)), [rows]);
   const [src, setSrc] = useState<Src>("game");
   const useSrc: Src = have.has(src) ? src : (SRC.find(([k]) => have.has(k))?.[0] ?? "game");
@@ -70,9 +70,9 @@ export default function ZonePassCard({ rows, pensLoaded }: { rows: PitchRow[]; p
         <div className="zp-pick">
           <div className="segmented" role="radiogroup" aria-label="Source">
             {SRC.map(([k, l]) => (
-              <button key={k} type="button" role="radio" aria-checked={useSrc === k} className={useSrc === k ? "is-on" : ""} disabled={!have.has(k)}
-                title={!have.has(k) ? (k === "pen" && !pensLoaded ? "Turn on Bullpens or Both at the top to pick bullpen pitches" : `No ${l.toLowerCase()} in these filters`) : undefined}
-                onClick={() => { setSrc(k); setOutK(null); setPid(null); }}>{l}</button>
+              <button key={k} type="button" role="radio" aria-checked={useSrc === k} className={useSrc === k ? "is-on" : ""} disabled={!have.has(k) && !(k === "pen" && !pensLoaded && onLoadPens)}
+                title={!have.has(k) ? (k === "pen" && !pensLoaded ? "Loads his bullpens too (the Games/Bullpens/Both toggle switches to Both)" : `No ${l.toLowerCase()} in these filters`) : undefined}
+                onClick={() => { if (k === "pen" && !pensLoaded) onLoadPens?.(); setSrc(k); setOutK(null); setPid(null); }}>{l}</button>
             ))}
           </div>
           <label className="gp-field"><span>Outing</span>

@@ -130,7 +130,7 @@ export default function ArsenalTab({ data, pitcherId, onPitcher, pitcher, loadin
               </table>
             </div>
           </section>
-          <ZonePassCard rows={dated} pensLoaded={pitcher.pitches.some((r) => r.pen)} />
+          <ZonePassCard rows={dated} pensLoaded={source !== "games"} onLoadPens={() => onSource("both")} />
           <ArsenalSpin rows={picked} lines={lines} />
         </>
       )}

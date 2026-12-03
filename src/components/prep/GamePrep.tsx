@@ -9,6 +9,7 @@ import { STANDARD_AIR } from "../../lib/spin";
 import { pitchColor } from "../../lib/pitchColors";
 import { compass, type Weather } from "../SpinCard";
 import type { IndexFile, Pitcher } from "../../lib/types";
+import WeatherImpact from "../WeatherImpact";
 
 /** Typical game-time air by month at each Big 12 park (pipeline/park_climate.py, served at /data/parks_climate.json). */
 interface ClimMonth { tempF: number; rh: number; hPa: number; windMph: number; rho: number }
@@ -147,6 +148,12 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
             </div>
             {fly != null && <p className="gp-fly">A fly ball that goes 400 ft in {baseLabel} goes about <b>{Math.round(400 + fly)} ft</b> here ({sg(fly, 0)} ft), from the air alone.</p>}
             <p className="hint">Air only: thinner air (heat, humidity, altitude, low pressure) means less drag and less spin-driven break; thicker air the opposite. Spin rate and axis don't change with the weather, only how much movement the spin produces. Wind isn't included in the pitch numbers.</p>
+          </section>
+        )}
+        {pitcher && rows.length > 0 && (
+          <section className="card">
+            <div className="sec-title">How the weather changed his stuff <span className="ars-sub">each of his past outings, against the lab</span></div>
+            <WeatherImpact rows={rows} focusType={lines[0]?.type ?? ""} />
           </section>
         )}
         <section className="card gp-soon"><div className="sec-title">Hitter scouting</div><p className="hint">Opponent hitter cards come next.</p></section>

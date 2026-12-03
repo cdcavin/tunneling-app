@@ -516,7 +516,7 @@ export default function App() {
           </div>
 
           {last && next && (
-            <SpinCard rows={rows}
+            <SpinCard
               a={{ label: "A", type: last.type, coeffs: lastAimed, spin: actual ? actual.anchor.spin : last.spin, row: actual ? actual.anchor : null, typeRows: lastTypeRows }}
               b={{ label: "B", type: next.type, coeffs: nextAimed, spin: actual ? actual.next.spin : next.spin, row: actual ? actual.next : null, typeRows: nextTypeRows }} />
           )}

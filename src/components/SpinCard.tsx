@@ -4,7 +4,6 @@ import { axisVector, spinProfile, spinSimilarity, STANDARD_AIR, type SpinProfile
 import type { PitchRow } from "../lib/types";
 import { pitchColorOnDark } from "../lib/pitchColors";
 import { HOME_KEY, LAB_AIR, LAB_RH, LAB_TEMP_F, PARKS, parkKey } from "../lib/parks";
-import WeatherImpact from "./WeatherImpact";
 
 interface Side {
   label: "A" | "B"; type: string; coeffs: Coeffs | null; spin: number | null;
@@ -199,12 +198,11 @@ function WxBox({ label, row, w }: { label: string; row: PitchRow; w: Weather | n
 }
 
 /** Spin profile of the two pitches in the 3D view and video, with how alike their spin axes are. */
-export default function SpinCard({ a, b, rows }: { a: Side; b: Side; rows: PitchRow[] }) {
+export default function SpinCard({ a, b }: { a: Side; b: Side }) {
   // Weather only for the two real pitches picked, at the park they were thrown in; averaged pitches and parks not on file use standard air.
   const keys = useMemo(() => [a.row, b.row].map((r) => (r ? wxKeyOf(r) : null)).filter((k): k is string => !!k), [a.row, b.row]);
   const wx = useWeather(keys);
   const wxOf = (s: Side) => { const k = s.row ? wxKeyOf(s.row) : null; return k ? wx[k] ?? null : null; };
-  const [showImpact, setShowImpact] = useState(false);
   const air = (s: Side) => wxOf(s)?.airDensity ?? STANDARD_AIR;
   const pa = a.coeffs ? spinProfile(a.coeffs, a.spin, air(a)) : null, pb = b.coeffs ? spinProfile(b.coeffs, b.spin, air(b)) : null;
   const typical = (s: Side) => median(s.typeRows.map((r) => (r.coeffs ? spinProfile(r.coeffs, r.spin)?.eff : null)).filter((e): e is number => e != null));
@@ -217,9 +215,6 @@ export default function SpinCard({ a, b, rows }: { a: Side; b: Side; rows: Pitch
         <div>
           <div className="sec-title">Spin profile</div>
         </div>
-        <button type="button" className={`ghost wxi-toggle${showImpact ? " is-on" : ""}`} onClick={() => setShowImpact((v) => !v)} aria-expanded={showImpact}>
-          Weather &amp; his stuff <span aria-hidden="true">{showImpact ? "▴" : "▾"}</span>
-        </button>
       </div>
       <div className="spin-row">
         <BallSide s={a} p={pa} typical={ta} />
@@ -240,7 +235,6 @@ export default function SpinCard({ a, b, rows }: { a: Side; b: Side; rows: Pitch
           </div>
         )}
       </div>
-      {showImpact && <WeatherImpact rows={rows} focusType={a.type} />}
     </section>
   );
 }

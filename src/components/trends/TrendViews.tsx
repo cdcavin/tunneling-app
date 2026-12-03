@@ -155,7 +155,12 @@ export function FatigueView({ gameOuts, rowsBy, types }: { gameOuts: Outing[]; r
           {avgPts.length >= 2 && <path d={avgPts.map((p, j) => `${j ? "L" : "M"}${x(p.b)},${y(p.v)}`).join("")} fill="none" stroke="#fff" strokeWidth={2} strokeDasharray="5 4" />}
         </svg>
         <div className="tv-fat-side">
-          <p className="tv-key"><i style={{ background: "#eaaa00" }} />Latest outing <i style={{ background: "rgba(143,177,217,0.7)" }} />Older (fainter = older) <i className="dash" />His average</p>
+          <div className="tv-legend">
+            <span><svg width="26" height="10"><line x1="1" x2="25" y1="5" y2="5" stroke="#eaaa00" strokeWidth="2.6" /><circle cx="13" cy="5" r="3.2" fill="#eaaa00" /></svg>Most recent outing</span>
+            <span><svg width="26" height="10"><line x1="1" x2="25" y1="5" y2="5" stroke="rgba(143,177,217,0.7)" strokeWidth="1.6" /></svg>Older outings (fainter = older)</span>
+            <span><svg width="26" height="10"><line x1="1" x2="25" y1="5" y2="5" stroke="#fff" strokeWidth="2" strokeDasharray="5 4" /></svg>Average of all these outings</span>
+            <span className="hint">Hover a line or a row to pick out one outing.</span>
+          </div>
           <table className="ars-table tv-fat-t">
             <thead><tr><th>Outing</th><th>Pitches</th><th>First {BIN}</th><th>Last stretch</th><th>Change</th></tr></thead>
             <tbody>

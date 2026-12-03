@@ -256,14 +256,6 @@ export default function Trends({ data, pitcherId, onPitcher, pitcher, loading, f
                 <TrendChart title="Extension" unit="ft" series={byType("ext")} fmt={(v) => v.toFixed(2)} {...common} />
               </div>
             </section>
-            <section className="card tr-sec"><div className="sec-title">Results <span className="ars-sub">games only</span></div>
-              <div className="tr-grid">
-                <TrendChart title="Strike %" series={one("Strike %", "#66bb6a", gameOuts.map((o) => o.strike))} fmt={pct} {...common} outs={gameOuts} />
-                <TrendChart title="Whiff %" series={one("Whiff %", "#ef5350", gameOuts.map((o) => o.whiff))} fmt={pct} {...common} outs={gameOuts} />
-                <TrendChart title="Chase %" series={one("Chase %", "#ab47bc", gameOuts.map((o) => o.chase))} fmt={pct} {...common} outs={gameOuts} />
-                <TrendChart title="Hard-hit %" unit="(95+ mph, balls in play)" series={one("Hard-hit %", "#ffa726", gameOuts.map((o) => o.hard))} fmt={pct} {...common} outs={gameOuts} />
-              </div>
-            </section>
           </>
         )}
       </main>

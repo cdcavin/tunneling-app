@@ -26,8 +26,6 @@ const COLS: Col[] = [
   { key: "wrong", label: "Wrong decision", better: "high", unit: "pct", title: "Average of chase % and zone take % (takes on strikes): how often the read was wrong, not skewed by how many pitches were in or out of the zone",
     his: (o) => avg2(r(o.chases, o.outOfZone), r(zoneTakes(o.takes, o.outOfZone, o.chases), o.pitches - o.outOfZone)), hisN: (o) => Math.min(o.outOfZone, o.pitches - o.outOfZone),
     ref: (s) => avg2(r(s.chases, s.outOfZone), r(zoneTakes(s.takes ?? 0, s.outOfZone ?? 0, s.chases ?? 0), (s.n ?? 0) - (s.outOfZone ?? 0))) },
-  { key: "ev", label: "Avg EV", better: "low", unit: "mph", title: "Average exit velo on balls in play, mph",
-    his: (o) => o.ev, hisN: (o) => o.evN, ref: (s) => r(s.evSum, s.evN) },
 ];
 function r(a: number | undefined, b: number | undefined) { return b ? (a ?? 0) / b : null; }
 const pct = (v: number | null) => (v == null ? "—" : `${Math.round(v * 100)}%`);
@@ -128,7 +126,7 @@ export default function SepReference({ rows, anchorType, tunnelType, sep }: Prop
           <p className="hint">{poolName}: {g.tunneled.n.toLocaleString()} pairs per group · his: {his?.length ?? 0} pairs{showHis ? "" : " (too few to show)"}</p>
         </div>
       )}
-      <details className="howto"><summary>How to read this</summary><p className="hint">Tunneled = Elite or Good for this combo (tighter at 23.8 ft than 60% of {poolName} pairs). Not tunneled = Below avg or Bad. Back-to-back pairs that finished at least {ref?.minPlateIn ?? 6} in apart, second pitch within 6 in of the zone. All on the second pitch, raw: Chase = swings at pitches outside the zone; Zone swing = swings at pitches inside it; Wrong decision = the average of chase % and zone take % (strikes taken), so it isn't skewed by how many pitches were in or out of the zone; Avg EV = exit velo on balls in play. Zone = 17 in wide, 1.5–3.5 ft. Count, hitter and exact location aren't controlled.</p></details>
+      <details className="howto"><summary>How to read this</summary><p className="hint">Tunneled = Elite or Good for this combo (tighter at 23.8 ft than 60% of {poolName} pairs). Not tunneled = Below avg or Bad. Back-to-back pairs that finished at least {ref?.minPlateIn ?? 6} in apart, second pitch within 6 in of the zone. All on the second pitch, raw: Chase = swings at pitches outside the zone; Zone swing = swings at pitches inside it; Wrong decision = the average of chase % and zone take % (strikes taken), so it isn't skewed by how many pitches were in or out of the zone. Zone = 17 in wide, 1.5–3.5 ft. Count, hitter and exact location aren't controlled.</p></details>
     </section>
   );
 }
