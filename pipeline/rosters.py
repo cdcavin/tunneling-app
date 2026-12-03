@@ -140,12 +140,16 @@ def run(upload=False):
         for c in cs: by_team[c["team"]].append(c)
     out_idx = {}
     for code, url in ROSTERS.items():
-        try:
-            r = requests.get(url, headers=UA, timeout=30)
-            players = parse(r.text, url) if r.ok else []
-            status = r.status_code
-        except Exception as e:
-            players, status = [], type(e).__name__
+        players, status, used = [], None, url
+        for u in (url, url + "?view=2", url + "/print", url.replace("/roster", "/roster?print=true")):
+            try:
+                r = requests.get(u, headers=UA, timeout=30)
+                ps = parse(r.text, u) if r.ok else []
+                status = r.status_code
+            except Exception as e:
+                ps, status = [], type(e).__name__
+            if len(ps) >= 15:
+                players, used = ps, u; break
         own = matched = transfers = 0
         for p in players:
             cands = names.get(key(p["name"]), []) or fuzzy(p["name"], code, by_team)
@@ -171,7 +175,7 @@ def run(upload=False):
                 print("   len", len(html), "nuxt", "__NUXT" in html, "sidearm", "sidearm" in html.lower(), "roster links", len(re.findall(r"/sports/baseball/roster/", html)),
                       "json-ld", html.count("application/ld+json"), "title", (re.search(r"<title>(.*?)</title>", html, re.S) or [None, ""])[1][:80])
         if players:
-            out_idx[code] = {"url": url, "n": len(players), "matched": matched}
+            out_idx[code] = {"url": used, "n": len(players), "matched": matched}
             if upload: put_json(s3, f"rosters/{code}.json.gz", {"team": code, "url": url, "players": players})
     if upload:
         import datetime as dt
