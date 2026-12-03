@@ -86,7 +86,8 @@ export function PitchMixView({ outs, rows, types, common }: { outs: Outing[]; ro
                   return (
                     <tr key={t}>
                       <th scope="row"><i style={{ background: pitchColor(t) }} />{t}</th>
-                      {cells.map((c) => { const v = c.by[t]; return <td key={c.k} style={{ background: v != null ? `rgba(234,170,0,${Math.min(0.5, v * 0.8).toFixed(2)})` : undefined }}>{pc(v)}</td>; })}
+                      {cells.map((c) => { const v = c.by[t], base = cells[0].by[t], d = v != null && base != null && c.k !== "all" && c.n >= 10 ? v - base : 0, a = Math.min(0.55, Math.abs(d) * 2.2);
+                        return <td key={c.k} style={{ background: a > 0.04 ? (d > 0 ? `rgba(229,83,75,${a.toFixed(2)})` : `rgba(66,133,244,${a.toFixed(2)})`) : undefined }}>{pc(v)}</td>; })}
                       <td>{pc(b)}</td>
                       <td className={d == null || Math.abs(d) < 0.03 ? "dim" : d > 0 ? "up" : "dn"}>{d == null ? "—" : `${d >= 0 ? "+" : "−"}${Math.abs(d * 100).toFixed(0)}`}</td>
                     </tr>
@@ -97,7 +98,7 @@ export function PitchMixView({ outs, rows, types, common }: { outs: Outing[]; ro
             </table>
           </div>
         )}
-        <p className="hint">Change = last 3 outings vs his earlier outings in this range, in percentage points. Shading = how often he throws it in that count.</p>
+        <p className="hint">Change = last 3 outings vs his earlier outings in this range, in percentage points. Red = he throws it more in that count than his overall rate, blue = less; darker = bigger difference. Columns with under 10 pitches aren't shaded.</p>
       </section>
     </>
   );
