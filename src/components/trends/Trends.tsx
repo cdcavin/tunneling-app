@@ -25,7 +25,6 @@ function band(vals: (number | null)[]): [number, number] | null {
   const m = v.reduce((a, b) => a + b, 0) / v.length, sd = Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1));
   return [m - sd, m + sd];
 }
-const pct = (v: number) => `${(v * 100).toFixed(0)}%`;
 const sg = (v: number, d = 1) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(d)}`;
 const shortDateY = (d: string) => `${MONTHS[+d.slice(5, 7) - 1]} ${+d.slice(8, 10)}, ${d.slice(0, 4)}`;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -66,7 +65,6 @@ export default function Trends({ data, pitcherId, onPitcher, pitcher, loading, f
     const values = outs.map((o) => { const x = o.byType[t]; return x && x.n >= 3 && x[key] != null ? (x[key] as number) : null; });
     return { name: t, color: pitchColor(t), values, band: band(values) };
   });
-  const one = (name: string, color: string, values: (number | null)[], withBand = true): Series[] => [{ name, color, values, band: withBand ? band(values) : null }];
   const [sel, setSel] = useState<{ key: string; from?: string; to?: string }>({ key: "last60" });
   useEffect(() => { setSel({ key: "last60" }); }, [pitcherId]);
   const allDates = useMemo(() => [...events.map((e) => e.date), ...allOuts.map((o) => o.date), ...allGameOuts.map((o) => o.date)].sort(), [events, allOuts, allGameOuts]);
