@@ -472,6 +472,67 @@ if MODE == "datefind":
                 print(f"   {n}: {len(df)} rows, WVU-pitcher rows {wv}, stadium {st}, date {dt}")
     sys.exit(0)
 
+if MODE == "batpeek":
+    import pandas as pd
+    from collections import Counter
+    f = FTP(quiet=True)
+    files = walk_v3(f)
+    bat = [x for x in files if re.search(r"_battracking", x[1], re.I)]
+    games = [x for x in files if x[1].lower().endswith(".csv") and not SKIP.search(x[1])]
+    print(f"/v3: {len(files)} files · {len(games)} game CSVs · {len(bat)} bat tracking files")
+    print("bat tracking by year-month:", dict(sorted(Counter(n[:6] for _, n, _, _ in bat).items())))
+    print("bat tracking extensions:", dict(Counter(n.rsplit('.', 1)[-1].lower() for _, n, _, _ in bat)))
+    print("bat tracking total size: %.2f GB" % (sum(x[2] for x in bat) / 1e9))
+    print("game CSVs by year:", dict(sorted(Counter(n[:4] for _, n, _, _ in games).items())))
+    gstem = Counter(stem(n) for _, n, _, _ in games if n[:4] == "2026")
+    print(f"2026 game files at {len(gstem)} different parks (by file name)")
+    bstem = Counter(stem(n.replace("_battracking", "")) for _, n, _, _ in bat)
+    print(f"bat tracking at {len(bstem)} parks; top: {bstem.most_common(15)}")
+    have_game = {n.replace("_unverified", "").lower() for _, n, _, _ in games}
+    linked = sum(1 for _, n, _, _ in bat if re.sub(r"_battracking", "", n, flags=re.I).replace("_unverified", "").lower().rsplit(".", 1)[0] + ".csv" in have_game)
+    print(f"bat files whose game CSV (same name without _battracking) exists: {linked} of {len(bat)}")
+    samples = []
+    wv = [x for x in bat if WVU_NAME.search(x[1])]
+    if wv: samples.append(("WVU park", max(wv, key=lambda x: x[1])))
+    other = [x for x in bat if not WVU_NAME.search(x[1])]
+    if other: samples.append(("other park", max(other, key=lambda x: x[1])))
+    NAMEISH = re.compile(r"name|batter$|pitcher$|catcher$", re.I)
+    for label, (p0, n, sz, mt) in samples:
+        raw = f.read(p0)
+        print(f"\n===== {label}: {n} ({sz/1e6:.2f} MB)")
+        head = raw[:400].decode("utf-8", "replace")
+        if n.lower().endswith(".csv"):
+            df = pd.read_csv(io.BytesIO(raw), low_memory=False)
+            print(f"rows {len(df)} · cols {df.shape[1]}")
+            print("columns:", ", ".join(df.columns))
+            for c in df.columns:
+                if NAMEISH.search(c): print(f"  {c}: (hidden)"); continue
+                v = df[c].dropna()
+                print(f"  {c}: {df[c].notna().mean():.0%} filled · e.g. {str(v.iloc[0])[:80] if len(v) else '-'}")
+            for k in ("PitchUID", "PlayID", "PitchId", "PitchID"):
+                if k in df.columns: print(f"  link key {k}: {df[k].nunique()} unique")
+        else:
+            try:
+                import json as J
+                j = J.loads(raw)
+                def shape(o, d=0, k="root"):
+                    pad = "  " * d
+                    if d > 4: return
+                    if isinstance(o, dict):
+                        print(f"{pad}{k}: dict({len(o)}) keys={list(o)[:25]}")
+                        for kk, vv in list(o.items())[:12]:
+                            if NAMEISH.search(kk): print(f"{pad}  {kk}: (hidden)"); continue
+                            shape(vv, d + 1, kk)
+                    elif isinstance(o, list):
+                        print(f"{pad}{k}: list({len(o)})")
+                        if o: shape(o[0], d + 1, f"{k}[0]")
+                    else:
+                        print(f"{pad}{k}: {type(o).__name__} e.g. {str(o)[:60]}")
+                shape(j)
+            except Exception as e:
+                print(f"not JSON ({type(e).__name__}); first bytes: {head!r}")
+    sys.exit(0)
+
 if MODE in ("pens", "pens-dry"):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import pens
