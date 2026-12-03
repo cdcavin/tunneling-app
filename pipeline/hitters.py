@@ -3,7 +3,7 @@
     run(open_ftp, upload=False)   dry run: reads, builds and prints sizes; nothing written
     run(open_ftp, upload=True)    writes hitters/<TEAM>.json.gz, hitters/index.json.gz and hitters/state.json.gz
 
-One copy per game (verified beats unverified, same rule as the WVU sync). Later runs only read new or changed files and
+One copy per game (verified beats unverified, same rule as the WVU sync). Scrimmages are left out except WVU's own (where the bat tracking is). Later runs only read new or changed files and
 merge by PitchUID. Bat tracking (WVU's park only, *_battracking.json) is attached to the swing it belongs to by PitchUID:
 bat speed, vertical and horizontal attack angle, and the pre-impact barrel and top-hand path.
 Pitch type: the operator tag when there is one, else Trackman's auto type.
@@ -25,7 +25,9 @@ COLS = ["PitchUID", "Date", "GameID", "HomeTeam", "AwayTeam", "Stadium", "Level"
         "PlateLocSide", "PlateLocHeight", "VertApprAngle", "HorzApprAngle", "Balls", "Strikes", "PitchCall", "KorBB", "PlayResult",
         "TaggedHitType", "AutoHitType", "ExitSpeed", "Angle", "Direction", "Distance", "ContactPositionX", "ContactPositionY", "ContactPositionZ",
         "Inning", "Top/Bottom", "PAofInning", "PitchofPA"]
-SKIP_FILE = re.compile(r"-BP-|-Private-|_battracking|WVU_DUM", re.I)
+SKIP_FILE = re.compile(r"-BP-|_battracking|WVU_DUM", re.I)
+PRIVATE = re.compile(r"-Private-", re.I)
+WVU_PRIVATE = re.compile(r"^\d{8}-(WestVirginia|MonogaliaCounty)-Private-", re.I)
 
 
 def f(v, d=1):
@@ -98,7 +100,7 @@ def run(open_ftp, upload=False):
     seen, done = state.get("seen", {}), state.get("games", {})
     first = not seen
     files = walk(f0)
-    csvs = [x for x in files if x[1].lower().endswith(".csv") and not SKIP.search(x[1]) and x[1][:8] >= SINCE and not SKIP_FILE.search(x[1])]
+    csvs = [x for x in files if x[1].lower().endswith(".csv") and not SKIP.search(x[1]) and x[1][:8] >= SINCE and not SKIP_FILE.search(x[1]) and (not PRIVATE.search(x[1]) or WVU_PRIVATE.match(x[1]))]
     bats = [x for x in files if x[1].lower().endswith("_battracking.json") and x[1][:8] >= SINCE]
     fresh = [x for x in csvs if seen.get(x[0]) != [x[2], x[3]]]
     fresh_bat = [x for x in bats if seen.get(x[0]) != [x[2], x[3]]]
