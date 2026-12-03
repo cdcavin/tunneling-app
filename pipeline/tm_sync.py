@@ -505,6 +505,41 @@ if MODE == "teamcodes":
         print(f"{t}\t{n}\t{league[t].most_common(1)[0][0]}\t{stad[t].most_common(1)[0][0] if stad[t] else '-'}")
     sys.exit(0)
 
+if MODE == "batpeek2":
+    from collections import Counter
+    f = FTP(quiet=True)
+    print("FTP root:", [(n, d) for n, d in sorted(f.ls("/"))])
+    allp = []
+    for y, yd, *_ in f.ls_attr("/practice"):
+        if not yd: continue
+        for m, md, *_ in f.ls_attr(f"/practice/{y}"):
+            if not md: continue
+            for d, dd, *_ in f.ls_attr(f"/practice/{y}/{m}"):
+                if not dd: continue
+                base = f"/practice/{y}/{m}/{d}"
+                def rec(path, depth=0):
+                    for n, isdir, sz, mt in f.ls_attr(path):
+                        if isdir and depth < 2: rec(f"{path}/{n}", depth + 1)
+                        elif not isdir: allp.append((f"{path}/{n}", n, sz))
+                rec(base)
+    kinds = Counter(re.sub(r"[_-]?\d.*$", "", n.split("/")[-1]) + "." + n.rsplit(".", 1)[-1].lower() for _, n, _ in allp)
+    print(f"/practice: {len(allp)} files; kinds: {kinds.most_common(20)}")
+    bats = [x for x in allp if re.search(r"bat|hit|swing", x[1], re.I)]
+    print(f"practice files that look like hitting/bat tracking: {len(bats)}")
+    print("by year-month:", dict(sorted(Counter(x[0].split('/')[2] + x[0].split('/')[3] for x in bats).items())))
+    for x in bats[:8]: print("  ", x[0], f"{x[2]/1e3:.0f} KB")
+    if bats:
+        import json as J
+        big = max(bats, key=lambda x: x[2]); raw = f.read(big[0])
+        print("largest:", big[0])
+        if big[1].lower().endswith(".json"):
+            j = J.loads(raw); print("keys:", list(j)[:20]); pl = j.get("Plays") or []
+            print("plays:", len(pl), "first keys:", list(pl[0])[:20] if pl else None)
+        else:
+            import pandas as pd
+            df = pd.read_csv(io.BytesIO(raw), low_memory=False); print("rows", len(df), "cols:", ", ".join(c for c in df.columns if not re.search(r"name|batter$|pitcher$", c, re.I)))
+    sys.exit(0)
+
 if MODE == "batpeek":
     import pandas as pd
     from collections import Counter
