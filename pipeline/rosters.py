@@ -150,7 +150,7 @@ def run(upload=False):
         d = get_json(s3, f"hitters/{t}.json.gz", missing_ok=True) or {}
         agg = {}
         for r in d.get("rows", []):
-            k = key(r["b"]); a = agg.setdefault((k, r.get("bi")), {"b": r["b"], "bi": r.get("bi"), "n": 0, "last": r["d"]})
+            k = key(r["b"]); a = agg.setdefault((k, r.get("bi")), {"b": r["b"], "bi": r.get("bi"), "bs": r.get("bs"), "n": 0, "last": r["d"]})
             a["n"] += 1; a["last"] = max(a["last"], r["d"])
         return t, agg
     with ThreadPoolExecutor(24) as ex:
@@ -191,7 +191,14 @@ def run(upload=False):
         for p in players:
             cands = names.get(key(p["name"]), []) or fuzzy(p["name"], code, by_team)
             here = [c for c in cands if c["team"] == code]
-            pick = max(here, key=lambda c: (c["last"], c["n"])) if here else (max(cands, key=lambda c: (c["last"], c["n"])) if cands else None)
+            bats = (p.get("bt") or "")[:1] or None
+            def side_ok(c): return not bats or not c.get("bs") or bats == "S" or c["bs"] == "S" or c["bs"] == bats
+            if here:
+                pick = max(here, key=lambda c: (c["last"], c["n"]))
+            else:
+                other = [c for c in cands if side_ok(c) and c["last"] >= "2025-06-01"]
+                pick = max(other, key=lambda c: (c["last"], c["n"])) if len({c["team"] for c in other}) == 1 else None
+                if len({c["team"] for c in other}) > 1: p["ambiguous"] = sorted({c["team"] for c in other})
             if pick:
                 p["data"] = {"team": pick["team"], "bi": pick["bi"], "trackman": pick["b"], "n": pick["n"], "last": pick["last"]}
                 p["transfer"] = pick["team"] != code
