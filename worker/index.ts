@@ -299,6 +299,11 @@ export default {
       return r2 ?? json({ sessions: [], pitches: [] });
     }
 
+    const rosM = pathname.match(/^\/data\/rosters\/([A-Za-z0-9_]{1,40})\.json$/);
+    if (rosM) {
+      const r2 = await fromR2(`rosters/${rosM[1]}.json.gz`);
+      return r2 ?? json({ team: rosM[1], players: [] }, 404);
+    }
     if (pathname === "/data/hitters/index.json") {
       const r2 = await fromR2("hitters/index.json.gz");
       return r2 ?? json({ teams: {} });

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ZONE } from "../../lib/grid";
-import { GROUP, hasLoc, isInPlay, isSwing, isWhiff, line, SCHEDULE, useTeam, useTeamIndex, useTeamInfo, type HRow, type Line } from "../../lib/hitters";
+import { GROUP, hasLoc, isInPlay, isSwing, isWhiff, line, SCHEDULE, useRoster, useTeam, useTeamIndex, useTeamInfo, useTeams, type HRow, type Line } from "../../lib/hitters";
 
 const pc = (v: number | null | undefined) => (v == null ? "—" : `${(v * 100).toFixed(0)}%`);
 const r3 = (v: number | null | undefined) => (v == null ? "—" : v.toFixed(3).replace(/^0/, ""));
@@ -26,6 +26,12 @@ export default function HitterScout() {
   const [sel, setSel] = useState<string | null>(null);
   const [lineup, setLineup] = useState<string[]>([]);
   const [mode, setMode] = useState<"hitter" | "lineup">("hitter");
+  const rosterDoc = useRoster(team);
+  const [who, setWho] = useState<"roster" | "all">("roster");
+  const useRosterView = who === "roster" && !!rosterDoc;
+  const extraTeams = useMemo(() => (rosterDoc?.players ?? []).map((p) => p.data?.team).filter((t): t is string => !!t && t !== team), [rosterDoc, team]);
+  const extra = useTeams(useRosterView ? extraTeams : []);
+  const teamName = (c: string) => SCHEDULE.find((s) => s.code === c)?.name ?? (info[c]?.park ? `${c} (${info[c].park})` : c);
 
   const dates = useMemo(() => [...new Set((rows ?? []).map((r) => r.d))].sort(), [rows]);
   const last = dates[dates.length - 1] ?? "", first = dates[0] ?? "";
@@ -37,12 +43,23 @@ export default function HitterScout() {
     const ds = dates.filter((d) => seasonOf(d) === range.key); return ds.length ? { from: ds[0], to: ds[ds.length - 1] } : null;
   }, [range, dates, first, last]);
   const vis = useMemo(() => (rows ?? []).filter((r) => (!win || (r.d >= win.from && r.d <= win.to)) && (hand === "all" || r.pt === hand)), [rows, win, hand]);
+  const inWin = (r: HRow) => (!win || (r.d >= win.from && r.d <= win.to)) && (hand === "all" || r.pt === hand);
   const roster = useMemo(() => {
+    const side = (rs: HRow[]) => [...new Set(rs.map((r) => r.bs).filter(Boolean))].join("/");
+    if (useRosterView) {
+      return rosterDoc!.players.filter((p) => !(p.pos && /^(RHP|LHP|P)$/.test(p.pos))).map((p) => {
+        const src = !p.data ? [] : p.data.team === team ? rows ?? [] : extra[p.data.team] ?? [];
+        const rs = !p.data ? [] : src.filter((r) => (p.data!.bi ? r.bi === p.data!.bi : r.b === p.data!.trackman) && inWin(r));
+        return { b: p.name, rs, l: line(rs), side: side(rs) || (p.bt ? p.bt.split("/")[0] : ""), bat: rs.some((r) => r.bat), pos: p.pos ?? "", cls: p.cls ?? "",
+          from: p.transfer && p.data ? teamName(p.data.team) : null, none: !p.data, loading: !!p.data && p.data.team !== team && !extra[p.data.team] };
+      }).sort((a, b) => Number(a.none) - Number(b.none) || b.l.pa - a.l.pa);
+    }
     const m = new Map<string, HRow[]>();
     for (const r of vis) { const a = m.get(r.b); if (a) a.push(r); else m.set(r.b, [r]); }
-    return [...m.entries()].map(([b, rs]) => ({ b, rs, l: line(rs), side: [...new Set(rs.map((r) => r.bs).filter(Boolean))].join("/"), bat: rs.some((r) => r.bat) }))
+    return [...m.entries()].map(([b, rs]) => ({ b, rs, l: line(rs), side: side(rs), bat: rs.some((r) => r.bat), pos: "", cls: "", from: null as string | null, none: false, loading: false }))
       .sort((a, b) => b.l.pa - a.l.pa);
-  }, [vis]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vis, useRosterView, rosterDoc, rows, extra, win, hand, team]);
   const cur = roster.find((h) => h.b === sel) ?? roster[0] ?? null;
   const teams = useMemo(() => {
     const ql = q.toLowerCase().replace(/\s+/g, "");
@@ -75,9 +92,16 @@ export default function HitterScout() {
           <div className="segmented">{(["all", "R", "L"] as Hand[]).map((h) => <button key={h} type="button" className={hand === h ? "is-on" : ""} onClick={() => setHand(h)}>{h === "all" ? "All pitchers" : h === "R" ? "vs RHP" : "vs LHP"}</button>)}</div>
         </div>
         <p className="hint">{team ? `${sched?.name ?? team}${!sched && info[team] ? ` (${info[team].park ?? ""}, ${info[team].conf})` : ""}` : "Pick a team"}{rows && ` · ${vis.length.toLocaleString()} pitches seen · ${roster.length} hitters · ${md(first)}–${md(last)}`}{err && ` · ${err}`}</p>
+        {rosterDoc && (
+          <div className="hs-who">
+            <div className="segmented"><button type="button" className={who === "roster" ? "is-on" : ""} onClick={() => setWho("roster")}>{rosterDoc.season} roster</button><button type="button" className={who === "all" ? "is-on" : ""} onClick={() => setWho("all")}>Everyone who batted for them</button></div>
+            <span className="hint">{rosterDoc.season === "2027" ? "Today's roster" : "2027 roster not posted yet; using 2026"} from the school's site · position players only · transfers use their old team's data</span>
+          </div>
+        )}
+        {rosterDoc === null && team && <p className="hint">No roster on file for this team, so the list is everyone who batted for them in the data.</p>}
       </section>
 
-      {rows && roster.length > 0 && (
+      {(rows || useRosterView) && roster.length > 0 && (
         <div className="hs-body">
           <section className="card hs-roster">
             <div className="segmented"><button type="button" className={mode === "hitter" ? "is-on" : ""} onClick={() => setMode("hitter")}>One hitter</button><button type="button" className={mode === "lineup" ? "is-on" : ""} onClick={() => setMode("lineup")}>Lineup ({lineup.length})</button></div>
@@ -86,8 +110,9 @@ export default function HitterScout() {
               <tbody>
                 {roster.map((h) => (
                   <tr key={h.b} className={cur?.b === h.b && mode === "hitter" ? "is-on" : ""} onClick={() => { setSel(h.b); setMode("hitter"); }}>
-                    <td>{h.b} <small className="dim">{h.side}</small>{h.bat && <span className="hs-bat" title="Has bat tracking">bat</span>}</td>
-                    <td>{h.l.pa}</td>
+                    <td>{h.b} <small className="dim">{[h.pos, h.side].filter(Boolean).join(" · ")}</small>{h.bat && <span className="hs-bat" title="Has bat tracking">bat</span>}
+                      {h.from && <small className="hs-from">with {h.from}</small>}{h.none && <small className="hs-from dim">no Trackman data</small>}</td>
+                    <td>{h.loading ? "…" : h.none ? "—" : h.l.pa}</td>
                     <td><button type="button" className="ghost hs-add" onClick={(e) => { e.stopPropagation(); setLineup((l) => (l.includes(h.b) ? l.filter((x) => x !== h.b) : l.length >= 9 ? l : [...l, h.b])); }}>{lineup.includes(h.b) ? `#${lineup.indexOf(h.b) + 1} ✕` : "+"}</button></td>
                   </tr>
                 ))}
@@ -95,7 +120,8 @@ export default function HitterScout() {
             </table>
           </section>
           <div className="hs-main">
-            {mode === "hitter" && cur && <HitterCard name={cur.b} rs={cur.rs} side={cur.side} />}
+            {mode === "hitter" && cur && (cur.none ? <section className="card hs-card"><div className="hs-head"><h3>{cur.b}</h3><span>{[cur.pos, cur.cls].filter(Boolean).join(" · ")}</span></div><p className="hint">No tracked plate appearances in 2025–26 (freshman, new to D1, or hasn't hit in a Trackman game).</p></section>
+              : <HitterCard name={cur.b} rs={cur.rs} side={cur.side} note={[cur.pos, cur.cls, cur.from && `data from his time with ${cur.from}`].filter(Boolean).join(" · ")} />)}
             {mode === "lineup" && <LineupView lineup={lineup} roster={roster} onMove={(i, d) => setLineup((l) => { const n = [...l]; const j = i + d; if (j < 0 || j >= n.length) return l; [n[i], n[j]] = [n[j], n[i]]; return n; })} teamName={sched?.name ?? team ?? ""} />}
           </div>
         </div>
@@ -106,14 +132,14 @@ export default function HitterScout() {
 
 function Tile({ k, v, t }: { k: string; v: string; t?: string }) { return <div className="hs-tile" title={t}><span>{k}</span><b>{v}</b></div>; }
 
-function HitterCard({ name, rs, side }: { name: string; rs: HRow[]; side: string }) {
+function HitterCard({ name, rs, side, note }: { name: string; rs: HRow[]; side: string; note?: string }) {
   const l = line(rs);
   const groups = (["Hard", "Breaking", "Offspeed"] as const).map((g) => ({ g, l: line(rs.filter((r) => r.ty && GROUP[r.ty] === g)) }));
   const counts = COUNT_G.map(([k, lab, f]) => ({ k, lab, l: line(rs.filter((r) => { const c = cnt(r); return !!c && f(c[0], c[1]); })) }));
   const bat = rs.filter((r) => r.bat);
   return (
     <section className="card hs-card">
-      <div className="hs-head"><h3>{name}</h3><span>{side ? `Bats ${side}` : ""} · {l.pa} PA · {l.pitches} pitches</span></div>
+      <div className="hs-head"><h3>{name}</h3><span>{side ? `Bats ${side}` : ""} · {l.pa} PA · {l.pitches} pitches{note ? ` · ${note}` : ""}</span></div>
       <div className="hs-sub">Snapshot</div>
       <div className="hs-tiles">
         <Tile k="AVG / OBP / SLG" v={`${r3(l.avg)} / ${r3(l.obp)} / ${r3(l.slg)}`} />

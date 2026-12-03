@@ -125,3 +125,34 @@ export function line(rs: HRow[]): Line {
     gb: div(gb, typed), ld: div(ld, typed), fb: div(fbn, typed), pullAir: div(pull, air),
   };
 }
+
+/** Today's roster from the school's athletics site (pipeline/rosters.py), each player matched to Trackman hitter rows. */
+export interface RosterPlayer { name: string; pos?: string | null; bt?: string | null; cls?: string | null; transfer?: boolean; ambiguous?: string[];
+  data?: { team: string; bi?: string; trackman: string; n: number; last: string } }
+export interface Roster { team: string; url: string; season: string; players: RosterPlayer[] }
+const rosterCache = new Map<string, Promise<Roster | null>>();
+export function useRoster(code: string | null) {
+  const [r, setR] = useState<Roster | null | undefined>(undefined);
+  useEffect(() => {
+    setR(undefined);
+    if (!code) return;
+    if (!rosterCache.has(code)) rosterCache.set(code, fetch(`/data/rosters/${encodeURIComponent(code)}.json`).then((x) => (x.ok ? x.json() : null)).catch(() => null));
+    let alive = true; rosterCache.get(code)!.then((x) => alive && setR(x && x.players?.length ? x : null)); return () => { alive = false; };
+  }, [code]);
+  return r;
+}
+/** Rows from several team files at once (a roster's transfers bring their old team's data). */
+export function useTeams(codes: string[]) {
+  const [rows, setRows] = useState<Record<string, HRow[]>>({});
+  const k = [...new Set(codes)].sort().join(",");
+  useEffect(() => {
+    let alive = true;
+    const list = k ? k.split(",") : [];
+    Promise.all(list.map((c) => {
+      if (!cache.has(c)) cache.set(c, fetch(`/data/hitters/${encodeURIComponent(c)}.json`).then(async (r) => (r.ok ? (((await r.json()) as { rows: HRow[] }).rows ?? []) : [])));
+      return cache.get(c)!.then((rs) => [c, rs] as const).catch(() => [c, [] as HRow[]] as const);
+    })).then((xs) => alive && setRows(Object.fromEntries(xs)));
+    return () => { alive = false; };
+  }, [k]);
+  return rows;
+}

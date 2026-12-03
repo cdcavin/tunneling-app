@@ -1489,3 +1489,7 @@ button.primary.wide { width: 100%; }
   .hs-lineup .ars-table th, .hs-lineup .ars-table td { color: #000; }
   .hs-mv, .hs-head button { display: none; }
 }
+.hs-who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.hs-who .segmented { margin: 0; }
+.hs-from { display: block; font-size: 11px; color: #eaaa00; }
+.hs-from.dim { color: var(--muted); }
