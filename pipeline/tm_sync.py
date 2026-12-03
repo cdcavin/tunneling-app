@@ -475,7 +475,7 @@ if MODE == "datefind":
 if MODE == "teamcodes":
     import csv as C
     from collections import Counter, defaultdict
-    import sync as S
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import sync as S
     f = FTP(quiet=True)
     files = [x for x in walk_v3(f) if x[1].lower().endswith(".csv") and not SKIP.search(x[1]) and x[1][:4] in ("2025", "2026") and "Private" not in x[1]]
     rd = S.Readers(lambda quiet=False: FTP(quiet), n=8)
