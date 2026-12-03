@@ -1,0 +1,128 @@
+"""Current rosters for Game prep, from each school's official athletics-site baseball roster page.
+
+    run(upload=False)  fetch + parse + match, print what it found
+    run(upload=True)   also write rosters/<CODE>.json.gz and rosters/index.json.gz to R2
+
+Each roster player is matched to Trackman hitter rows: first on his current team's hitters (name), then across every
+team's hitters (a transfer), where the most recent team with his name wins. Players with no Trackman rows are kept
+(freshmen, pitchers, players who haven't hit in a tracked game).
+"""
+import json, re, unicodedata
+from collections import defaultdict
+
+import requests
+from bs4 import BeautifulSoup
+
+from sync import get_json, put_json, r2
+
+ROSTERS = {
+    "COL_CHA": "https://cofcsports.com/sports/baseball/roster",
+    "STJ_RED": "https://redstormsports.com/sports/baseball/roster",
+    "IND_SYC": "https://gosycamores.com/sports/baseball/roster",
+    "MIC_WOL": "https://mgoblue.com/sports/baseball/roster",
+    "OHI_BOB": "https://ohiobobcats.com/sports/baseball/roster",
+    "COA_CHA": "https://goccusports.com/sports/baseball/roster",
+    "USC_UPS": "https://upstatespartans.com/sports/baseball/roster",
+    "KEN_OWL": "https://ksuowls.com/sports/baseball/roster",
+    "MAR_TER": "https://umterps.com/sports/baseball/roster",
+    "HOU_COU": "https://uhcougars.com/sports/baseball/roster",
+    "KAN_JAY": "https://kuathletics.com/sports/baseball/roster",
+    "PEN_NIT": "https://gopsusports.com/sports/baseball/roster",
+    "UCF_KNI": "https://ucfknights.com/sports/baseball/roster",
+    "MAR_THU": "https://herdzone.com/sports/baseball/roster",
+    "ARI_SUN": "https://thesundevils.com/sports/baseball/roster",
+    "BAY_BEA": "https://baylorbears.com/sports/baseball/roster",
+    "PIT_PAN": "https://pittsburghpanthers.com/sports/baseball/roster",
+    "BYU_COU": "https://byucougars.com/sports/baseball/roster",
+    "CIN_BEA": "https://gobearcats.com/sports/baseball/roster",
+    "ARI_WIL": "https://arizonawildcats.com/sports/baseball/roster",
+    "OKL_COW": "https://okstate.com/sports/baseball/roster",
+    "TCU_HFG": "https://gofrogs.com/sports/baseball/roster",
+    "VIR_CAV": "https://virginiasports.com/sports/baseball/roster",
+}
+UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15",
+      "Accept": "text/html,application/xhtml+xml"}
+POS = re.compile(r"\b(RHP|LHP|P|C|INF|IF|OF|UTL|UT|1B|2B|3B|SS|DH|LF|CF|RF|C/INF|INF/OF|OF/INF|C/OF|RHP/INF|INF/RHP|OF/RHP|LHP/OF|OF/LHP|RHP/OF)\b")
+BT = re.compile(r"\b([RLS])\s*/\s*([RL])\b")
+CLS = re.compile(r"\b(R-)?(Fr|So|Jr|Sr|Gr|Freshman|Sophomore|Junior|Senior|Graduate)\.?\b", re.I)
+
+
+def key(name: str) -> str:
+    n = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    n = re.sub(r"\b(jr|sr|ii|iii|iv)\b\.?", "", n)
+    return re.sub(r"[^a-z]", "", n)
+
+
+def parse(html: str, url: str) -> list[dict]:
+    soup = BeautifulSoup(html, "html.parser")
+    out, seen = [], set()
+    for a in soup.find_all("a", href=True):
+        h = a["href"]
+        if not re.search(r"/sports/baseball/roster/(?!staff|coaches|season|print)[^/?#]+(/\d+)?/?$", h): continue
+        name = " ".join(a.get_text(" ", strip=True).split())
+        if not name or len(name) < 4 or len(name) > 40 or any(w in name.lower() for w in ("full bio", "view", "roster", "bio")): continue
+        if key(name) in seen: continue
+        box = a
+        for _ in range(6):
+            if box.parent is None: break
+            box = box.parent
+            t = box.get_text(" ", strip=True)
+            if POS.search(t) and len(t) < 600: break
+        t = box.get_text(" ", strip=True)
+        pos = POS.search(t); bt = BT.search(t); cl = CLS.search(t)
+        seen.add(key(name))
+        out.append({"name": name, "pos": pos.group(1) if pos else None, "bt": f"{bt.group(1)}/{bt.group(2)}" if bt else None,
+                    "cls": (cl.group(0) if cl else None)})
+    return out
+
+
+def is_pitcher_only(pos):
+    return bool(pos) and pos in ("RHP", "LHP", "P")
+
+
+def run(upload=False):
+    s3 = r2()
+    idx = get_json(s3, "hitters/index.json.gz")
+    teams = list(idx["teams"])
+    print(f"reading {len(teams)} hitter files to index names…")
+    from concurrent.futures import ThreadPoolExecutor
+    names = defaultdict(list)
+    def load(t):
+        d = get_json(s3, f"hitters/{t}.json.gz", missing_ok=True) or {}
+        agg = {}
+        for r in d.get("rows", []):
+            k = key(r["b"]); a = agg.setdefault((k, r.get("bi")), {"b": r["b"], "bi": r.get("bi"), "n": 0, "last": r["d"]})
+            a["n"] += 1; a["last"] = max(a["last"], r["d"])
+        return t, agg
+    with ThreadPoolExecutor(24) as ex:
+        for t, agg in ex.map(load, teams):
+            for (k, _), a in agg.items(): names[k].append({**a, "team": t})
+    out_idx = {}
+    for code, url in ROSTERS.items():
+        try:
+            r = requests.get(url, headers=UA, timeout=30)
+            players = parse(r.text, url) if r.ok else []
+            status = r.status_code
+        except Exception as e:
+            players, status = [], type(e).__name__
+        own = matched = transfers = 0
+        for p in players:
+            cands = names.get(key(p["name"]), [])
+            here = [c for c in cands if c["team"] == code]
+            pick = max(here, key=lambda c: (c["last"], c["n"])) if here else (max(cands, key=lambda c: (c["last"], c["n"])) if cands else None)
+            if pick:
+                p["data"] = {"team": pick["team"], "bi": pick["bi"], "trackman": pick["b"], "n": pick["n"], "last": pick["last"]}
+                p["transfer"] = pick["team"] != code
+                matched += 1; transfers += p["transfer"]; own += not p["transfer"]
+        hitters = [p for p in players if not is_pitcher_only(p.get("pos"))]
+        print(f"{code:8s} HTTP {status} · {len(players)} players ({len(hitters)} not pitcher-only) · matched {matched} ({own} own team, {transfers} transfers)"
+              + ("" if players else f" · {url}"))
+        if players:
+            out_idx[code] = {"url": url, "n": len(players), "matched": matched}
+            if upload: put_json(s3, f"rosters/{code}.json.gz", {"team": code, "url": url, "players": players})
+    if upload:
+        import datetime as dt
+        put_json(s3, "rosters/index.json.gz", {"generated": dt.datetime.utcnow().strftime("%Y-%m-%d"), "teams": out_idx})
+        print(f"wrote {len(out_idx)} rosters")
+    else:
+        print("DRY RUN: nothing written.")
