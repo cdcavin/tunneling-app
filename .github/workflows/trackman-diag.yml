@@ -25,7 +25,7 @@ jobs:
           R2_SECRET: ${{ secrets.R2_SECRET }}
           DIAG_FILE: .github/diag-mode
         run: |
-          MODE=$(tr -d '[:space:]' < .github/diag-mode)
+          MODE=$(head -1 .github/diag-mode | tr -d "[:space:]")
           case "$MODE" in
             v3folders|batpeek|batpeek2|teamcodes|peek|explore|rosters-dry) MODE=$MODE python -I pipeline/tm_sync.py ;;
             *) echo "not a read-only check - $MODE"; exit 1 ;;
