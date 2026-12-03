@@ -123,8 +123,8 @@ def rendered(url):
         pw = sync_playwright().start(); _browser = pw.chromium.launch()
     pg = _browser.new_page(user_agent=UA["User-Agent"])
     try:
-        pg.goto(url, wait_until="networkidle", timeout=60000)
-        pg.wait_for_timeout(2500)
+        pg.goto(url, wait_until="domcontentloaded", timeout=60000)
+        pg.wait_for_timeout(6000)
         return pg.content()
     finally:
         pg.close()
@@ -171,6 +171,15 @@ def run(upload=False):
                 ps, status = [], type(e).__name__
             if len(ps) >= 15:
                 players, used = ps, u; break
+        season = "2027"
+        if len(players) < 15:
+            for u in (url + "/2026", url + "/2026?view=2"):
+                try:
+                    r = requests.get(u, headers=UA, timeout=30); ps = parse(r.text, u) if r.ok else []
+                except Exception:
+                    ps = []
+                if len(ps) >= 15:
+                    players, used, season, status = ps, u, "2026", r.status_code; break
         if len(players) < 15:
             try:
                 html = rendered(url)
@@ -188,7 +197,7 @@ def run(upload=False):
                 p["transfer"] = pick["team"] != code
                 matched += 1; transfers += p["transfer"]; own += not p["transfer"]
         hitters = [p for p in players if not is_pitcher_only(p.get("pos"))]
-        print(f"{code:8s} HTTP {status} · {len(players)} players ({len(hitters)} not pitcher-only) · matched {matched} ({own} own team, {transfers} transfers)"
+        print(f"{code:8s} {season} HTTP {status} · {len(players)} players ({len(hitters)} not pitcher-only) · matched {matched} ({own} own team, {transfers} transfers)"
               + ("" if players else f" · {url}"))
         if DEBUG:
             if players:
@@ -203,8 +212,8 @@ def run(upload=False):
                 print("   len", len(html), "nuxt", "__NUXT" in html, "sidearm", "sidearm" in html.lower(), "roster links", len(re.findall(r"/sports/baseball/roster/", html)),
                       "json-ld", html.count("application/ld+json"), "title", (re.search(r"<title>(.*?)</title>", html, re.S) or [None, ""])[1][:80])
         if players:
-            out_idx[code] = {"url": used, "n": len(players), "matched": matched}
-            if upload: put_json(s3, f"rosters/{code}.json.gz", {"team": code, "url": url, "players": players})
+            out_idx[code] = {"url": used, "n": len(players), "matched": matched, "season": season}
+            if upload: put_json(s3, f"rosters/{code}.json.gz", {"team": code, "url": used, "season": season, "players": players})
     if upload:
         import datetime as dt
         put_json(s3, "rosters/index.json.gz", {"generated": dt.datetime.utcnow().strftime("%Y-%m-%d"), "teams": out_idx})
