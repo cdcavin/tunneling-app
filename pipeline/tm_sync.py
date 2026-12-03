@@ -491,11 +491,17 @@ if MODE == "batpeek":
     have_game = {n.replace("_unverified", "").lower() for _, n, _, _ in games}
     linked = sum(1 for _, n, _, _ in bat if re.sub(r"_battracking", "", n, flags=re.I).replace("_unverified", "").lower().rsplit(".", 1)[0] + ".csv" in have_game)
     print(f"bat files whose game CSV (same name without _battracking) exists: {linked} of {len(bat)}")
-    samples = []
-    wv = [x for x in bat if WVU_NAME.search(x[1])]
-    if wv: samples.append(("WVU park", max(wv, key=lambda x: x[1])))
-    other = [x for x in bat if not WVU_NAME.search(x[1])]
-    if other: samples.append(("other park", max(other, key=lambda x: x[1])))
+    print(f"bat files at WVU park: {sum(1 for x in bat if WVU_NAME.search(x[1]))} · elsewhere: {sum(1 for x in bat if not WVU_NAME.search(x[1]))}")
+    import json as J0
+    counts = []
+    for p0, n, sz, mt in bat:
+        try: counts.append((len(J0.loads(f.read(p0)).get("Plays") or []), n, p0, sz))
+        except Exception: counts.append((-1, n, p0, sz))
+    nz = [c for c in counts if c[0] > 0]
+    print(f"files with plays: {len(nz)} of {len(counts)} · total plays {sum(c[0] for c in nz)}")
+    print("plays by year-month:", dict(sorted(Counter() + Counter({k: v for k, v in Counter((c[1][:6]) for c in nz for _ in range(c[0])).items()}).items())))
+    samples = [("most plays", max(nz, key=lambda c: c[0]))[0:2]] if nz else []
+    samples = [(lab, (c[2], c[1], c[3], 0)) for lab, c in samples]
     NAMEISH = re.compile(r"name|batter$|pitcher$|catcher$", re.I)
     for label, (p0, n, sz, mt) in samples:
         raw = f.read(p0)
@@ -517,10 +523,10 @@ if MODE == "batpeek":
                 j = J.loads(raw)
                 def shape(o, d=0, k="root"):
                     pad = "  " * d
-                    if d > 4: return
+                    if d > 6: return
                     if isinstance(o, dict):
                         print(f"{pad}{k}: dict({len(o)}) keys={list(o)[:25]}")
-                        for kk, vv in list(o.items())[:12]:
+                        for kk, vv in list(o.items())[:40]:
                             if NAMEISH.search(kk): print(f"{pad}  {kk}: (hidden)"); continue
                             shape(vv, d + 1, kk)
                     elif isinstance(o, list):
