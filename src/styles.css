@@ -1438,3 +1438,8 @@ button.primary.wide { width: 100%; }
 .tv-legend { display: grid; gap: 4px; margin: 0 0 8px; font-size: 12.5px; color: var(--ink-2); }
 .tv-legend span { display: flex; align-items: center; gap: 8px; }
 .tv-legend .hint { margin: 0; }
+.tc-simple td, .tc-simple th { white-space: nowrap; }
+.tc-read { font: 600 11.5px var(--font-cond); letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 8px; border-radius: 4px; }
+.tc-read.up { background: rgba(63, 180, 110, 0.16); color: #6fd39a; } .tc-read.down { background: rgba(229, 83, 75, 0.18); color: #ff8a80; } .tc-read.flat { background: #1b2e4d; color: var(--muted); }
+.tc-d.up { color: #6fd39a; } .tc-d.down { color: #ff8a80; } .tc-d.flat { color: var(--muted); }
+.tc-spark { display: block; }
