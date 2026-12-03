@@ -472,6 +472,11 @@ if MODE == "datefind":
                 print(f"   {n}: {len(df)} rows, WVU-pitcher rows {wv}, stadium {st}, date {dt}")
     sys.exit(0)
 
+if MODE in ("hitters", "hitters-dry"):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import hitters
+    hitters.run(lambda quiet=False: FTP(quiet), upload=(MODE == "hitters")); sys.exit(0)
+
 if MODE == "teamcodes":
     import csv as C
     from collections import Counter, defaultdict
