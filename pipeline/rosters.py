@@ -58,9 +58,13 @@ def parse(html: str, url: str) -> list[dict]:
     out, seen = [], set()
     for a in soup.find_all("a", href=True):
         h = a["href"]
-        if not re.search(r"/sports/baseball/roster/(?!staff|coaches|season|print)[^/?#]+(/\d+)?/?$", h): continue
+        m0 = re.search(r"/sports/baseball/roster/([^?#]+?)/?(?:[?#].*)?$", h)
+        if not m0: continue
+        segs = [x for x in m0.group(1).split("/") if x]
+        if not segs or len(segs) > 3 or segs[0] in ("staff", "coaches", "coach", "season", "print") or re.fullmatch(r"\d{4}", segs[0]) and len(segs) == 1: continue
         name = " ".join(a.get_text(" ", strip=True).split())
-        if not name or len(name) < 4 or len(name) > 40 or any(w in name.lower() for w in ("full bio", "view", "roster", "bio")): continue
+        name = re.sub(r"\s*Jersey Number\s*\d+\s*", " ", name).strip()
+        if not name or not re.search(r"[A-Za-z]{2,}\s+[A-Za-z]", name) or len(name) < 4 or len(name) > 40 or any(w in name.lower() for w in ("full bio", "view", "roster", "bio")): continue
         if key(name) in seen: continue
         box = a
         for _ in range(6):
@@ -68,12 +72,41 @@ def parse(html: str, url: str) -> list[dict]:
             box = box.parent
             t = box.get_text(" ", strip=True)
             if POS.search(t) and len(t) < 600: break
-        t = box.get_text(" ", strip=True)
+        t = box.get_text(" ", strip=True).replace(name, " ")
         pos = POS.search(t); bt = BT.search(t); cl = CLS.search(t)
         seen.add(key(name))
         out.append({"name": name, "pos": pos.group(1) if pos else None, "bt": f"{bt.group(1)}/{bt.group(2)}" if bt else None,
                     "cls": (cl.group(0) if cl else None)})
     return out
+
+
+NICK = [("jacob", "jake"), ("joshua", "josh"), ("matthew", "matt"), ("michael", "mike"), ("cameron", "cam"), ("gregory", "greg"), ("christopher", "chris"),
+        ("nicholas", "nick"), ("anthony", "tony"), ("william", "will"), ("benjamin", "ben"), ("alexander", "alex"), ("daniel", "danny"), ("zachary", "zach"),
+        ("samuel", "sam"), ("thomas", "tom"), ("robert", "rob"), ("joseph", "joe"), ("andrew", "drew"), ("jonathan", "jon"), ("timothy", "tim"),
+        ("nathaniel", "nate"), ("nathan", "nate"), ("dominic", "dom"), ("edward", "eddie"), ("charles", "charlie"), ("frederick", "fred")]
+
+
+def parts(name):
+    n = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    n = re.sub(r'"[^"]*"|\([^)]*\)', " ", n)
+    n = re.sub(r"\b(jr|sr|ii|iii|iv)\b\.?", " ", n)
+    w = [re.sub(r"[^a-z]", "", x) for x in n.split()]
+    w = [x for x in w if x]
+    return (w[0], "".join(w[1:])) if len(w) >= 2 else (None, None)
+
+
+def same_first(a, b):
+    if a == b or a.startswith(b) or b.startswith(a): return True
+    return any({a, b} <= {x, y} for x, y in NICK)
+
+
+def fuzzy(name, code, by_team):
+    f, l = parts(name)
+    if not f: return []
+    for pool in (by_team.get(code, []),):
+        hit = [c for c in pool if parts(c["b"])[1] == l and same_first(f, parts(c["b"])[0])]
+        if hit: return hit
+    return []
 
 
 def is_pitcher_only(pos):
@@ -102,6 +135,9 @@ def run(upload=False):
     with ThreadPoolExecutor(24) as ex:
         for t, agg in ex.map(load, teams):
             for (k, _), a in agg.items(): names[k].append({**a, "team": t})
+    by_team = defaultdict(list)
+    for k, cs in names.items():
+        for c in cs: by_team[c["team"]].append(c)
     out_idx = {}
     for code, url in ROSTERS.items():
         try:
@@ -112,7 +148,7 @@ def run(upload=False):
             players, status = [], type(e).__name__
         own = matched = transfers = 0
         for p in players:
-            cands = names.get(key(p["name"]), [])
+            cands = names.get(key(p["name"]), []) or fuzzy(p["name"], code, by_team)
             here = [c for c in cands if c["team"] == code]
             pick = max(here, key=lambda c: (c["last"], c["n"])) if here else (max(cands, key=lambda c: (c["last"], c["n"])) if cands else None)
             if pick:
@@ -130,6 +166,8 @@ def run(upload=False):
                 print("   trackman 2026 hitters on this team:", own_names[:25])
             else:
                 html = r.text if 'r' in dir() and hasattr(r, "text") else ""
+                hs = [a["href"] for a in BeautifulSoup(html, "html.parser").find_all("a", href=True) if "/roster/" in a["href"]][:8]
+                print("   sample roster hrefs:", hs)
                 print("   len", len(html), "nuxt", "__NUXT" in html, "sidearm", "sidearm" in html.lower(), "roster links", len(re.findall(r"/sports/baseball/roster/", html)),
                       "json-ld", html.count("application/ld+json"), "title", (re.search(r"<title>(.*?)</title>", html, re.S) or [None, ""])[1][:80])
         if players:
