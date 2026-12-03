@@ -42,9 +42,13 @@ ROSTERS = {
 }
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15",
       "Accept": "text/html,application/xhtml+xml"}
-POS = re.compile(r"\b(RHP|LHP|P|C|INF|IF|OF|UTL|UT|1B|2B|3B|SS|DH|LF|CF|RF|C/INF|INF/OF|OF/INF|C/OF|RHP/INF|INF/RHP|OF/RHP|LHP/OF|OF/LHP|RHP/OF)\b")
+POS = re.compile(r"\b(Right-Handed Pitcher|Left-Handed Pitcher|Pitcher|Catcher|Infielder|Outfielder|Utility|RHP|LHP|P|C|INF|IF|OF|UTL|UT|1B|2B|3B|SS|DH|LF|CF|RF|C/INF|INF/OF|OF/INF|C/OF|RHP/INF|INF/RHP|OF/RHP|LHP/OF|OF/LHP|RHP/OF)\b")
 BT = re.compile(r"\b([RLS])\s*/\s*([RL])\b")
 CLS = re.compile(r"\b(R-)?(Fr|So|Jr|Sr|Gr|Freshman|Sophomore|Junior|Senior|Graduate)\.?\b", re.I)
+
+
+PLAYER = re.compile(r"/sports/baseball/roster/(?!coaches/|staff/|coach/|season/|print)[^?#]+")
+LONG = {"right-handed pitcher": "RHP", "left-handed pitcher": "LHP", "pitcher": "P", "catcher": "C", "infielder": "INF", "outfielder": "OF", "utility": "UTL"}
 
 
 def key(name: str) -> str:
@@ -67,15 +71,16 @@ def parse(html: str, url: str) -> list[dict]:
         if not name or not re.search(r"[A-Za-z]{2,}\s+[A-Za-z]", name) or len(name) < 4 or len(name) > 40 or any(w in name.lower() for w in ("full bio", "view", "roster", "bio")): continue
         if key(name) in seen: continue
         box = a
-        for _ in range(6):
-            if box.parent is None: break
-            box = box.parent
-            t = box.get_text(" ", strip=True)
-            if POS.search(t) and len(t) < 600: break
+        for _ in range(8):
+            par = box.parent
+            if par is None: break
+            links = {re.sub(r"[?#].*$", "", x["href"]).rstrip("/") for x in par.find_all("a", href=True) if PLAYER.search(x["href"])}
+            if len(links) > 1: break
+            box = par
         t = box.get_text(" ", strip=True).replace(name, " ")
         pos = POS.search(t); bt = BT.search(t); cl = CLS.search(t)
         seen.add(key(name))
-        out.append({"name": name, "pos": pos.group(1) if pos else None, "bt": f"{bt.group(1)}/{bt.group(2)}" if bt else None,
+        out.append({"name": name, "pos": (LONG.get(pos.group(1).lower(), pos.group(1)) if pos else None), "bt": f"{bt.group(1)}/{bt.group(2)}" if bt else None,
                     "cls": (cl.group(0) if cl else None)})
     return out
 
@@ -107,6 +112,22 @@ def fuzzy(name, code, by_team):
         hit = [c for c in pool if parts(c["b"])[1] == l and same_first(f, parts(c["b"])[0])]
         if hit: return hit
     return []
+
+
+_browser = None
+def rendered(url):
+    """The page after its scripts run (some athletics sites build the roster in the browser)."""
+    global _browser
+    from playwright.sync_api import sync_playwright
+    if _browser is None:
+        pw = sync_playwright().start(); _browser = pw.chromium.launch()
+    pg = _browser.new_page(user_agent=UA["User-Agent"])
+    try:
+        pg.goto(url, wait_until="networkidle", timeout=60000)
+        pg.wait_for_timeout(2500)
+        return pg.content()
+    finally:
+        pg.close()
 
 
 def is_pitcher_only(pos):
@@ -150,6 +171,13 @@ def run(upload=False):
                 ps, status = [], type(e).__name__
             if len(ps) >= 15:
                 players, used = ps, u; break
+        if len(players) < 15:
+            try:
+                html = rendered(url)
+                ps = parse(html, url)
+                if len(ps) > len(players): players, used, status = ps, url + " (rendered)", 200
+            except Exception as e:
+                print(f"   render failed: {type(e).__name__}: {str(e)[:120]}")
         own = matched = transfers = 0
         for p in players:
             cands = names.get(key(p["name"]), []) or fuzzy(p["name"], code, by_team)

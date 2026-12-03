@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install paramiko==3.5.1 pandas==2.2.3 boto3==1.35.99 lightgbm==4.5.0 requests==2.32.3 beautifulsoup4==4.12.3
+      - run: pip install paramiko==3.5.1 pandas==2.2.3 boto3==1.35.99 lightgbm==4.5.0 requests==2.32.3 beautifulsoup4==4.12.3 playwright==1.48.0 && python -m playwright install --with-deps chromium
       - name: Run
         env:
           TM_FTP_HOST: ${{ secrets.TM_FTP_HOST }}
