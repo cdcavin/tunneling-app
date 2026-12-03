@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { pitchColor } from "../../lib/pitchColors";
 import { countOutcomes } from "../../lib/outcomes";
 import { tally } from "../../lib/sequencing";
@@ -28,6 +28,7 @@ export function SnapshotBody({ outs, i, types, rowsBy, n, pins, picked, onPick, 
 }) {
   const o = outs[i];
   const flags = useMemo(() => flagsAt(outs, i, types, n), [outs, i, types, n]);
+  const [showAll, setShowAll] = useState(false);
   const rs = rowsBy.get(o.game) ?? [];
   const here = types.filter((t) => o.byType[t] && o.byType[t].n >= 3);
   const prev = outs.slice(n == null ? 0 : Math.max(0, i - n), i);
@@ -42,14 +43,14 @@ export function SnapshotBody({ outs, i, types, rowsBy, n, pins, picked, onPick, 
   return (
     <div className="sn">
       <div className="sn-sub">Flags</div>
-      {flags.length ? flags.map((f, k) => (
+      {flags.length ? flags.slice(0, showAll ? undefined : 5).map((f, k) => (
         <button key={k} type="button" className="sn-flag" onClick={() => onJump?.(f.type)}>
           <span className={`sn-pill ${LEVEL[f.level][1]}`}>{LEVEL[f.level][0]}</span>
           <span className="sn-ft"><b><i style={{ background: pitchColor(f.type) }} />{f.title}</b><em>{f.value}</em><small>{f.detail}</small></span>
           <span className="sn-m">{f.method}</span>
           <span className="sn-d">{f.kind === "shift" || f.kind === "drift" ? `since ${shortDate(f.date)}` : shortDate(f.date)}</span>
         </button>
-      )) : <p className="hint">{judged ? `Nothing outside his normal on this ${o.pen ? "bullpen" : "outing"}.` : `Needs 4+ earlier ${o.pen ? "bullpens" : "outings"} before this one to judge.`}</p>}
+      )).concat(flags.length > 5 ? [<button key="more" type="button" className="ghost sn-more" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${flags.length} flags`}</button>] : []) : <p className="hint">{judged ? `Nothing outside his normal on this ${o.pen ? "bullpen" : "outing"}.` : `Needs 4+ earlier ${o.pen ? "bullpens" : "outings"} before this one to judge.`}</p>}
       {near.length > 0 && <p className="sn-pins">{near.map((p) => <span key={p.id}><i style={{ background: pinColor(p.kind) }} />{pinLabel(p.kind)} · {shortDate(p.date)}{p.pitch && ` · ${p.pitch}`}{p.note && ` · ${p.note}`}</span>)}</p>}
 
       <div className="sn-sub">Pitch shape monitor <span className="ars-sub">vs his {n == null ? "earlier" : `last ${n}`} {o.pen ? "bullpens" : "outings"} before this one{onPick ? " · click a pitch for its results over time" : ""}</span></div>

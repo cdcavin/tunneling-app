@@ -1390,3 +1390,4 @@ button.primary.wide { width: 100%; }
 .sn-head .ghost { padding: 4px 10px; }
 @media (max-width: 1100px) { .sn-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .sn-flag { grid-template-columns: 64px minmax(0, 1fr); } .sn-m, .sn-d { display: none; } .sn-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sn-more { justify-self: start; padding: 4px 10px; font-size: 12.5px; }

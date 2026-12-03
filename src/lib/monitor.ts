@@ -116,8 +116,8 @@ function longFlag(outs: Outing[], i: number, t: string, k: MetKey): Flag | null 
   const cus = hi > 4 ? 1 : lo > 4 ? -1 : 0, ew = e - mu > lim ? 1 : mu - e > lim ? -1 : 0;
   const dir = cus || ew;
   if (!dir) return null;
-  const st = cus > 0 ? hiStart : cus < 0 ? loStart : nb, d = v[v.length - 1] - mu, date = outs[s[st][0]].date;
-  return { level: lvl(k, d), kind: "drift", type: t, metric: k, title: `${t} ${m.label.toLowerCase()}`, value: `${fmt(e - mu, m.dp)} ${m.unit}`,
+  const st = cus > 0 ? hiStart : cus < 0 ? loStart : nb, date = outs[s[st][0]].date;
+  return { level: lvl(k, dir), kind: "drift", type: t, metric: k, title: `${t} ${m.label.toLowerCase()}`, value: `${fmt(e - mu, m.dp)} ${m.unit}`,
     detail: `Moving ${dir > 0 ? "up" : "down"} a little at a time since about ${md(date)} (recent average ${e.toFixed(m.dp)} vs ${mu.toFixed(m.dp)} early in this range)`,
     method: cus && ew ? "Slow drift · EWMA + CUSUM" : cus ? "Slow drift · CUSUM" : "Slow drift · EWMA", date };
 }
