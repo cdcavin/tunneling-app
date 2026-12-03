@@ -499,7 +499,9 @@ if MODE == "batpeek":
         except Exception: counts.append((-1, n, p0, sz))
     nz = [c for c in counts if c[0] > 0]
     print(f"files with plays: {len(nz)} of {len(counts)} · total plays {sum(c[0] for c in nz)}")
-    print("plays by year-month:", dict(sorted(Counter() + Counter({k: v for k, v in Counter((c[1][:6]) for c in nz for _ in range(c[0])).items()}).items())))
+    pm = Counter()
+    for c in nz: pm[c[1][:6]] += c[0]
+    print("plays by year-month:", dict(sorted(pm.items())))
     samples = [("most plays", max(nz, key=lambda c: c[0]))[0:2]] if nz else []
     samples = [(lab, (c[2], c[1], c[3], 0)) for lab, c in samples]
     NAMEISH = re.compile(r"name|batter$|pitcher$|catcher$", re.I)
