@@ -2,13 +2,13 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
-// Installable app (PWA). The service worker caches the app so it opens instantly and offline; a new deploy shows an
-// "Update available" bar (registerType "prompt") instead of swapping versions under someone mid-session.
+// Installable app (PWA). The service worker caches the app so it opens instantly and offline. A new deploy is picked up
+// on the next open or tab focus and swaps in automatically, so nobody sits on an old version.
 export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: "prompt",
+      registerType: "autoUpdate",
       includeAssets: ["icons/*.png", "brand/*.png"],
       manifest: {
         name: "WVU Pitch Tunneling",
@@ -28,6 +28,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{js,css,html,png,svg,woff2}"],
         cleanupOutdatedCaches: true,
+        skipWaiting: true,
+        clientsClaim: true,
         globIgnores: ["data/**"],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: "/index.html",
