@@ -299,6 +299,16 @@ export default {
       return r2 ?? json({ sessions: [], pitches: [] });
     }
 
+    if (pathname === "/data/hitters/index.json") {
+      const r2 = await fromR2("hitters/index.json.gz");
+      return r2 ?? json({ teams: {} });
+    }
+    const hitM = pathname.match(/^\/data\/hitters\/([A-Za-z0-9_]{1,40})\.json$/);
+    if (hitM) {
+      const r2 = await fromR2(`hitters/${hitM[1]}.json.gz`);
+      return r2 ?? json({ team: hitM[1], rows: [] }, 404);
+    }
+
     if (pathname === "/data/count_norms.json") {
       const r2 = await fromR2("count_norms.json.gz");
       return r2 ?? json({ error: "No D1 count averages built yet." }, 404);
