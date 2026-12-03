@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ZONE } from "../../lib/grid";
-import { GROUP, hasLoc, isInPlay, isSwing, isWhiff, line, SCHEDULE, useTeam, useTeamIndex, type HRow, type Line } from "../../lib/hitters";
+import { GROUP, hasLoc, isInPlay, isSwing, isWhiff, line, SCHEDULE, useTeam, useTeamIndex, useTeamInfo, type HRow, type Line } from "../../lib/hitters";
 
 const pc = (v: number | null | undefined) => (v == null ? "—" : `${(v * 100).toFixed(0)}%`);
 const r3 = (v: number | null | undefined) => (v == null ? "—" : v.toFixed(3).replace(/^0/, ""));
@@ -17,6 +17,7 @@ const cnt = (r: HRow) => { const m = (r.c ?? "").match(/^(\d)-(\d)$/); return m 
 /** Game prep: pick a team, then one hitter or a lineup. Every number is from Trackman; bat path only where bat tracking exists. */
 export default function HitterScout() {
   const idx = useTeamIndex();
+  const info = useTeamInfo();
   const [team, setTeam] = useState<string | null>(SCHEDULE[0]?.code ?? null);
   const [q, setQ] = useState("");
   const { rows, err } = useTeam(team);
@@ -43,7 +44,11 @@ export default function HitterScout() {
       .sort((a, b) => b.l.pa - a.l.pa);
   }, [vis]);
   const cur = roster.find((h) => h.b === sel) ?? roster[0] ?? null;
-  const teams = useMemo(() => Object.entries(idx ?? {}).filter(([c]) => !q || c.toLowerCase().includes(q.toLowerCase())).sort((a, b) => b[1].n - a[1].n).slice(0, 40), [idx, q]);
+  const teams = useMemo(() => {
+    const ql = q.toLowerCase().replace(/\s+/g, "");
+    return Object.entries(idx ?? {}).filter(([c]) => info[c] && (c.toLowerCase().includes(ql) || (info[c].park ?? "").toLowerCase().replace(/\s+/g, "").includes(ql) || info[c].conf.toLowerCase() === ql))
+      .sort((a, b) => b[1].n - a[1].n).slice(0, 40);
+  }, [idx, q, info]);
   const sched = SCHEDULE.find((s) => s.code === team);
 
   return (
@@ -56,8 +61,8 @@ export default function HitterScout() {
               {SCHEDULE.map((s) => <option key={s.code} value={s.code}>{s.name} · {s.when}</option>)}
             </select>
           </label>
-          <label className="gp-field"><span>Any team (search code)</span><input type="text" value={q} placeholder="e.g. TEX_AGG" onChange={(e) => setQ(e.target.value)} /></label>
-          {q && <div className="hs-search">{teams.map(([c, m]) => <button key={c} type="button" onClick={() => { setTeam(c); setQ(""); setSel(null); setLineup([]); }}>{c} <small>{m.hitters} hitters</small></button>)}{!teams.length && <span className="hint">No match.</span>}</div>}
+          <label className="gp-field"><span>Any D1 team (code, home park or conference)</span><input type="text" value={q} placeholder="e.g. Olsen, TEX_AGG, SEC" onChange={(e) => setQ(e.target.value)} /></label>
+          {q && <div className="hs-search">{teams.map(([c, m]) => <button key={c} type="button" onClick={() => { setTeam(c); setQ(""); setSel(null); setLineup([]); }}>{c} <small>{info[c]?.park ?? ""} · {info[c]?.conf} · {m.hitters} hitters</small></button>)}{!teams.length && <span className="hint">No match.</span>}</div>}
         </div>
         <div className="hs-filters">
           <div className="segmented">
@@ -69,7 +74,7 @@ export default function HitterScout() {
           <label className="gp-field"><span>To</span><input type="date" value={win?.to ?? last} onChange={(e) => e.target.value && setRange({ key: "custom", from: win?.from ?? first, to: e.target.value })} /></label>
           <div className="segmented">{(["all", "R", "L"] as Hand[]).map((h) => <button key={h} type="button" className={hand === h ? "is-on" : ""} onClick={() => setHand(h)}>{h === "all" ? "All pitchers" : h === "R" ? "vs RHP" : "vs LHP"}</button>)}</div>
         </div>
-        <p className="hint">{team ? `${sched?.name ?? team}` : "Pick a team"}{rows && ` · ${vis.length.toLocaleString()} pitches seen · ${roster.length} hitters · ${md(first)}–${md(last)}`}{err && ` · ${err}`}</p>
+        <p className="hint">{team ? `${sched?.name ?? team}${!sched && info[team] ? ` (${info[team].park ?? ""}, ${info[team].conf})` : ""}` : "Pick a team"}{rows && ` · ${vis.length.toLocaleString()} pitches seen · ${roster.length} hitters · ${md(first)}–${md(last)}`}{err && ` · ${err}`}</p>
       </section>
 
       {rows && roster.length > 0 && (

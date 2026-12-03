@@ -11,8 +11,42 @@ export interface HRow {
 }
 export interface TeamMeta { n: number; hitters: number; bat: number; first: string; last: string }
 
-/** WVU's 2027 opponents (wvusports.com, Aug 2026). code = Trackman team code; filled in from the data. */
-export const SCHEDULE: { name: string; code: string; when: string }[] = [];
+/** WVU's 2027 opponents (wvusports.com, Aug 2026), with each team's Trackman code (checked against every 2025–26 game file). */
+export const SCHEDULE: { name: string; code: string; when: string }[] = [
+  { name: "College of Charleston", code: "COL_CHA", when: "Feb 19–21 · away" },
+  { name: "St. John's", code: "STJ_RED", when: "Feb 25 & 27 · Orlando" },
+  { name: "Indiana State", code: "IND_SYC", when: "Feb 26 · Orlando" },
+  { name: "Michigan", code: "MIC_WOL", when: "Feb 28 · Orlando" },
+  { name: "Ohio", code: "OHI_BOB", when: "Mar 2 · home" },
+  { name: "Coastal Carolina", code: "COA_CHA", when: "Mar 5–7 · away" },
+  { name: "USC Upstate", code: "USC_UPS", when: "Mar 9–10 · away" },
+  { name: "Kennesaw State", code: "KEN_OWL", when: "Mar 12–14 · home" },
+  { name: "Maryland", code: "MAR_TER", when: "Mar 16 · away" },
+  { name: "Houston", code: "HOU_COU", when: "Mar 19–21 · away" },
+  { name: "Kansas", code: "KAN_JAY", when: "Mar 25–27 · home" },
+  { name: "Penn State", code: "PEN_NIT", when: "Mar 30 home · Apr 13 away" },
+  { name: "UCF", code: "UCF_KNI", when: "Apr 2–4 · away" },
+  { name: "Marshall", code: "MAR_THU", when: "Apr 7 away · Apr 28 home · May 4 Charleston" },
+  { name: "Arizona State", code: "ARI_SUN", when: "Apr 9–11 · home" },
+  { name: "Baylor", code: "BAY_BEA", when: "Apr 16–18 · home" },
+  { name: "Pitt", code: "PIT_PAN", when: "Apr 20 · away" },
+  { name: "BYU", code: "BYU_COU", when: "Apr 22–24 · away" },
+  { name: "Cincinnati", code: "CIN_BEA", when: "Apr 30–May 2 · home" },
+  { name: "Arizona", code: "ARI_WIL", when: "May 7–9 · away" },
+  { name: "Oklahoma State", code: "OKL_COW", when: "May 14–16 · home" },
+  { name: "TCU", code: "TCU_HFG", when: "May 20–22 · away" },
+  { name: "Virginia", code: "VIR_CAV", when: "Hagerstown, MD · date TBA" },
+];
+export interface TeamInfo { g: number; conf: string; park: string | null }
+let teamsP: Promise<Record<string, TeamInfo>> | null = null;
+export function useTeamInfo() {
+  const [t, setT] = useState<Record<string, TeamInfo>>({});
+  useEffect(() => {
+    teamsP ??= fetch("/data/teams_d1.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    let alive = true; teamsP.then((x) => alive && setT(x)); return () => { alive = false; };
+  }, []);
+  return t;
+}
 
 const cache = new Map<string, Promise<HRow[]>>();
 export function useTeam(code: string | null) {
