@@ -1391,3 +1391,47 @@ button.primary.wide { width: 100%; }
 @media (max-width: 1100px) { .sn-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .sn-flag { grid-template-columns: 64px minmax(0, 1fr); } .sn-m, .sn-d { display: none; } .sn-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .sn-more { justify-self: start; padding: 4px 10px; font-size: 12.5px; }
+.tv-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
+.tv-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font: 600 14px var(--font-cond); padding: 8px 12px 9px; margin-bottom: -1px; border-radius: 0; }
+.tv-tabs button:hover { color: var(--ink); }
+.tv-tabs button.is-on { color: var(--ink); border-bottom-color: var(--wvu-gold); }
+.tr-grid-4 { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.tv-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; margin-bottom: 6px; }
+.tv-head .sec-title { margin: 0; }
+.tv-head .segmented { margin: 0; align-items: center; }
+.tv-pick { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.tv-svg { width: 100%; height: auto; display: block; }
+.tv-fat { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
+.tv-key { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 12px; color: var(--ink-2); margin: 0 0 6px; }
+.tv-key i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: -6px; }
+.tv-key i.dash { background: repeating-linear-gradient(90deg, #fff 0 4px, transparent 4px 7px); }
+.tv-fat-t tr.is-on td { background: var(--raised-2); }
+.tr-main .up { color: #6fd39a; } .tr-main .dn { color: #ff8a80; } .tr-main td.dim, .tr-main .dim { color: var(--muted); }
+.tv-corr { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 12px; align-items: start; }
+.tv-xy { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }
+.tv-xy .gp-field { min-width: 220px; }
+.tv-r { margin: 6px 0 0; font-size: 13.5px; color: var(--ink-2); }
+.tv-r b { color: var(--ink); font: 700 16px var(--font-cond); }
+.tv-warn { color: #eaaa00; }
+.tv-top { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.tv-top button { width: 100%; display: grid; grid-template-columns: 52px 1fr auto; gap: 8px; align-items: center; text-align: left; background: #13243f; border: 0; border-radius: 6px; padding: 7px 10px; color: var(--ink); font: inherit; font-size: 13px; }
+.tv-top button:hover { background: var(--raised-2); }
+.tv-top b { font: 700 15px var(--font-cond); }
+.tv-top em { font-style: normal; color: var(--muted); }
+.tv-top small { color: var(--muted); }
+.tv-pins { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; align-items: start; }
+.tv-pinlist { display: grid; gap: 6px; }
+.tv-pinlist button { text-align: left; background: #13243f; border: 0; border-left: 3px solid; border-radius: 6px; padding: 8px 10px; color: var(--ink-2); font: inherit; font-size: 12.5px; display: grid; gap: 1px; }
+.tv-pinlist button b { color: var(--ink); font: 600 14px var(--font-cond); }
+.tv-pinlist button small { color: var(--muted); }
+.tv-pinlist button.is-on { background: var(--raised-2); box-shadow: inset 0 0 0 1px var(--ink-2); }
+.tv-pincard { border-top: 3px solid; padding-top: 10px; min-width: 0; }
+.tv-pint th[scope="row"] { vertical-align: top; white-space: nowrap; }
+.tv-pint th[scope="row"] i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.tv-pint tr.tv-res1 td { border-top: 1px dashed var(--line); }
+.tv-tag { font: 600 11px var(--font-cond); letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 7px; border-radius: 4px; white-space: nowrap; }
+.tv-tag.dim { background: #1b2e4d; color: var(--muted); } .tv-tag.amb { background: rgba(234, 170, 0, 0.16); color: #eaaa00; } .tv-tag.red { background: rgba(229, 83, 75, 0.18); color: #ff8a80; }
+.tv-spark { display: block; }
+.tv-mix th[scope="row"] i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.tv-n th, .tv-n td { color: var(--muted); font-size: 12px; }
+@media (max-width: 1100px) { .tv-fat, .tv-corr, .tv-pins { grid-template-columns: 1fr; } }

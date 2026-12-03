@@ -13,6 +13,7 @@ import type { IndexFile, Pitcher, PitchRow } from "../../lib/types";
 import TrendChart, { type Series } from "./TrendChart";
 import { PitchClip } from "../arsenal/PitchVideo";
 import { BASES, OutingModal, outKey, SnapshotBody } from "./Snapshot";
+import { CorrelationsView, FatigueView, PinsView, PitchMixView, ResultsView } from "./TrendViews";
 
 interface Props { data: IndexFile; pitcherId: string; onPitcher: (id: string) => void; pitcher: Pitcher | null; loading: boolean; filters: Filters; onFilters: (f: Filters) => void; pens: Pens; source: Source }
 
@@ -57,6 +58,7 @@ export default function Trends({ data, pitcherId, onPitcher, pitcher, loading, f
   const [snapKind, setSnapKind] = useState<"game" | "pen">("game");
   const [baseN, setBaseN] = useState<number | null>(10);
   const [picked, setPicked] = useState<string | null>(null);
+  const [view, setView] = useState<"overview" | "results" | "mix" | "fatigue" | "corr" | "pins">("overview");
   const [modal, setModal] = useState<{ pen: boolean; i: number; kind: string } | null>(null);
   useEffect(() => { setPicked(null); setModal(null); }, [pitcherId]);
 
@@ -89,7 +91,7 @@ export default function Trends({ data, pitcherId, onPitcher, pitcher, loading, f
   const wEvents = useMemo(() => events.filter((e) => inWr(e.date)), [events, wr]);
   const wPins = useMemo(() => pins.filter((p) => inWr(p.date) || (p.date > lastDay && (!wr || wr.to >= lastDay))), [pins, wr, lastDay]);
   const axis = useMemo(() => makeAxis([...outs, ...gameOuts].map((o) => o.date).concat(wEvents.map((e) => e.date), wPins.map((p) => p.date), wr && (outs.length || wEvents.length) ? [wr.from, wr.to] : [])), [outs, gameOuts, wEvents, wr, wPins]);
-  const common = { outs, axis, pins: wPins, selPin, onPin: (id: string) => setSelPin((p) => (p === id ? null : id)) };
+  const common = { outs, axis, pins: wPins, selPin, onPin: (id: string) => { setSelPin(id); setView("pins"); } };
 
   const addPin = async () => {
     setBusy(true); setMsg(null);
@@ -98,6 +100,8 @@ export default function Trends({ data, pitcherId, onPitcher, pitcher, loading, f
     setBusy(false);
   };
   const pin = pins.find((p) => p.id === selPin) ?? null;
+  const pinsByDate = useMemo(() => pins.slice().sort((a, b) => a.date.localeCompare(b.date)), [pins]);
+  const pinShown = pin ?? pinsByDate[pinsByDate.length - 1] ?? null;
   const hasG = allGameOuts.length > 0 && source !== "pens", hasP = penOutsAll.length > 0 && source !== "games";
   const kindNow: "game" | "pen" = snapKind === "pen" ? (hasP ? "pen" : "game") : hasG ? "game" : "pen";
   const snapOuts = kindNow === "pen" ? penOutsAll : allGameOuts;
@@ -143,7 +147,7 @@ export default function Trends({ data, pitcherId, onPitcher, pitcher, loading, f
             <ul className="tr-pins">
               {pins.map((p) => (
                 <li key={p.id} className={selPin === p.id ? "is-on" : ""}>
-                  <button type="button" className="tr-pin-main" onClick={() => setSelPin(selPin === p.id ? null : p.id)}>
+                  <button type="button" className="tr-pin-main" onClick={() => { setSelPin(p.id); setView("pins"); }}>
                     <i style={{ background: pinColor(p.kind) }} /><b>{pinLabel(p.kind)}</b> · {p.date}{p.pitch && ` · ${p.pitch}`}{p.note && <small>{p.note}</small>}
                   </button>
                   <button type="button" className="ghost tr-pin-x" aria-label="Delete pin" onClick={() => { if (selPin === p.id) setSelPin(null); remove(p.id).catch((e: Error) => setMsg(`Couldn't delete (${e.message}).`)); }}>✕</button>
@@ -173,13 +177,33 @@ export default function Trends({ data, pitcherId, onPitcher, pitcher, loading, f
             <span className="hint wl-range-sum">{wEvents.filter((e) => e.kind !== "pen").length} outings · {wEvents.filter((e) => e.kind === "pen").length} pens · {wEvents.reduce((a, e) => a + e.n, 0)} pitches in this range</span>
           </div>
         )}
+        {pitcher && allOuts.length > 0 && (
+          <div className="tv-tabs" role="tablist" aria-label="Trends views">
+            {([["overview", "Overview"], ["results", "Results"], ["mix", "Pitch mix"], ["fatigue", "Fatigue"], ["corr", "Correlations"], ["pins", `Pins${pins.length ? ` (${pins.length})` : ""}`]] as const).map(([k, l]) => (
+              <button key={k} type="button" role="tab" aria-selected={view === k} className={view === k ? "is-on" : ""} onClick={() => setView(k)}>{l}</button>
+            ))}
+          </div>
+        )}
         {modal && mList[modal.i] && (
           <OutingModal outs={mList} i={modal.i} types={types} rowsBy={rowsBy} n={baseN} onN={setBaseN} pins={pins} kind={modal.kind}
             rest={modal.i > 0 ? Math.round((Date.parse(mList[modal.i].date) - Date.parse(mList[modal.i - 1].date)) / 86400000) : null}
             onStep={(d) => setModal((m) => (m ? { ...m, i: m.i + d, kind: kindOf(mList[m.i + d]) } : m))} onClose={() => setModal(null)} />
         )}
         {pitcher && outs.length < 2 && <p className="hint ars-empty">Trends need at least 2 {source === "pens" ? "bullpens" : "outings"} in this date range and these filters. Pick a longer range above.</p>}
-        {pitcher && outs.length >= 2 && (
+        {pitcher && outs.length >= 2 && view !== "overview" && (
+          <>
+            {view === "results" && <ResultsView gameOuts={gameOuts} rowsBy={rowsBy} types={shown} common={common} />}
+            {view === "mix" && <PitchMixView outs={outs} rows={rows.filter((r) => inWr(r.date))} types={types} common={common} />}
+            {view === "fatigue" && <FatigueView gameOuts={gameOuts} rowsBy={rowsBy} types={types} />}
+            {view === "corr" && <CorrelationsView gameOuts={gameOuts} rowsBy={rowsBy} types={types} />}
+            {view === "pins" && (
+              <PinsView pins={pinsByDate} selPin={pinShown?.id ?? null} onSel={setSelPin} outs={allGameOuts} rowsBy={rowsBy} types={types}>
+                {pinShown && <BeforeAfter key={pinShown.id} rows={gameRows} pin={pinShown} types={types} team={pitcher.team} onClose={() => setSelPin(null)} videoOnly />}
+              </PinsView>
+            )}
+          </>
+        )}
+        {pitcher && outs.length >= 2 && view === "overview" && (
           <>
             <section className="card tr-sec"><div className="sec-title">Workload <span className="ars-sub">games and bullpens, whatever the games/pens toggle says</span></div>
               <WorkloadChart events={wEvents} axis={axis} onPick={openEvent} />
@@ -209,7 +233,6 @@ export default function Trends({ data, pitcherId, onPitcher, pitcher, loading, f
                 <p className="hint">Games are compared with games and bullpens with bullpens. Watch = a big drop in velo or extension · Check = unusual, worth a look · Up = a real gain in velo or extension.</p>
               </section>
             )}
-            {pin && <BeforeAfter rows={gameRows} pin={pin} types={types} team={pitcher.team} onClose={() => setSelPin(null)} />}
             <div className="tr-types">
               {types.map((t) => (
                 <button key={t} type="button" className={hidden.has(t) ? "is-off" : ""} onClick={() => setHidden((h) => { const n = new Set(h); if (n.has(t)) n.delete(t); else n.add(t); return n; })}>
@@ -249,7 +272,7 @@ export default function Trends({ data, pitcherId, onPitcher, pitcher, loading, f
 }
 
 /** Click a pin: his numbers before vs after it for each pitch, and the same pitch on video from each side of it. */
-function BeforeAfter({ rows, pin, types, team, onClose }: { rows: PitchRow[]; pin: { id: string; date: string; kind: string; pitch?: string; note?: string }; types: string[]; team?: string; onClose: () => void }) {
+function BeforeAfter({ rows, pin, types, team, onClose, videoOnly }: { rows: PitchRow[]; pin: { id: string; date: string; kind: string; pitch?: string; note?: string }; types: string[]; team?: string; onClose: () => void; videoOnly?: boolean }) {
   const before = rows.filter((r) => r.date < pin.date), after = rows.filter((r) => r.date >= pin.date);
   const list = pin.pitch ? [pin.pitch] : types;
   const stats = (rs: PitchRow[]) => {
@@ -265,6 +288,7 @@ function BeforeAfter({ rows, pin, types, team, onClose }: { rows: PitchRow[]; pi
   const vb = [...before].reverse().find((r) => r.type === vt && hasVid(r)), va = after.find((r) => r.type === vt && hasVid(r));
   return (
     <section className="card tr-ba" style={{ borderTop: `3px solid ${pinColor(pin.kind)}` }}>
+      {!videoOnly && <>
       <div className="tr-ba-head">
         <div className="sec-title">{pinLabel(pin.kind)} · {pin.date}{pin.pitch && ` · ${pin.pitch}`}<span className="ars-sub">{pin.note}</span></div>
         <span className="hint">{before.length} pitches before · {after.length} on/after (in these filters)</span>
@@ -291,6 +315,7 @@ function BeforeAfter({ rows, pin, types, team, onClose }: { rows: PitchRow[]; pi
         </table>
       </div>
       <p className="hint">Each cell = after, with the change from before in small type.</p>
+      </>}
       <div className="tr-ba-vid-head">
         <div className="sec-title">Same pitch, before vs after</div>
         <div className="segmented" role="radiogroup" aria-label="Pitch">
