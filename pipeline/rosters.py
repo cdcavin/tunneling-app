@@ -80,7 +80,12 @@ def is_pitcher_only(pos):
     return bool(pos) and pos in ("RHP", "LHP", "P")
 
 
+DEBUG = False
+
+
 def run(upload=False):
+    global DEBUG
+    DEBUG = not upload
     s3 = r2()
     idx = get_json(s3, "hitters/index.json.gz")
     teams = list(idx["teams"])
@@ -117,6 +122,16 @@ def run(upload=False):
         hitters = [p for p in players if not is_pitcher_only(p.get("pos"))]
         print(f"{code:8s} HTTP {status} · {len(players)} players ({len(hitters)} not pitcher-only) · matched {matched} ({own} own team, {transfers} transfers)"
               + ("" if players else f" · {url}"))
+        if DEBUG:
+            if players:
+                print("   parsed:", [(p["name"], p.get("pos"), p.get("bt"), p.get("cls")) for p in players[:12]])
+                print("   unmatched non-pitchers:", [p["name"] for p in hitters if "data" not in p][:12])
+                own_names = sorted({c["b"] for k2, cs in names.items() for c in cs if c["team"] == code and c["last"] >= "2026-01-01"})
+                print("   trackman 2026 hitters on this team:", own_names[:25])
+            else:
+                html = r.text if 'r' in dir() and hasattr(r, "text") else ""
+                print("   len", len(html), "nuxt", "__NUXT" in html, "sidearm", "sidearm" in html.lower(), "roster links", len(re.findall(r"/sports/baseball/roster/", html)),
+                      "json-ld", html.count("application/ld+json"), "title", (re.search(r"<title>(.*?)</title>", html, re.S) or [None, ""])[1][:80])
         if players:
             out_idx[code] = {"url": url, "n": len(players), "matched": matched}
             if upload: put_json(s3, f"rosters/{code}.json.gz", {"team": code, "url": url, "players": players})
