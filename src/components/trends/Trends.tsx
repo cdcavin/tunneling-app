@@ -12,6 +12,7 @@ import WorkloadChart from "./WorkloadChart";
 import type { IndexFile, Pitcher, PitchRow } from "../../lib/types";
 import TrendChart, { type Series } from "./TrendChart";
 import { PitchClip } from "../arsenal/PitchVideo";
+import { BASES, OutingModal, outKey, SnapshotBody } from "./Snapshot";
 
 interface Props { data: IndexFile; pitcherId: string; onPitcher: (id: string) => void; pitcher: Pitcher | null; loading: boolean; filters: Filters; onFilters: (f: Filters) => void; pens: Pens; source: Source }
 
@@ -25,6 +26,7 @@ function band(vals: (number | null)[]): [number, number] | null {
 }
 const pct = (v: number) => `${(v * 100).toFixed(0)}%`;
 const sg = (v: number, d = 1) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(d)}`;
+const shortDateY = (d: string) => `${MONTHS[+d.slice(5, 7) - 1]} ${+d.slice(8, 10)}, ${d.slice(0, 4)}`;
 const today = () => new Date().toISOString().slice(0, 10);
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const seasonOf = (d: string) => (Number(d.slice(5, 7)) >= 8 ? `Fall ${d.slice(0, 4)}` : `Spring ${d.slice(0, 4)}`);
@@ -50,6 +52,13 @@ export default function Trends({ data, pitcherId, onPitcher, pitcher, loading, f
   const [form, setForm] = useState({ date: today(), kind: "grip", pitch: "", note: "" });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const penOutsAll = useMemo(() => outings(penRows), [penRows]);
+  const rowsBy = useMemo(() => { const m = new Map<string, PitchRow[]>(); for (const r of [...gameRows, ...penRows]) { const k = outKey(r); const a = m.get(k); if (a) a.push(r); else m.set(k, [r]); } return m; }, [gameRows, penRows]);
+  const [snapKind, setSnapKind] = useState<"game" | "pen">("game");
+  const [baseN, setBaseN] = useState<number | null>(10);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [modal, setModal] = useState<{ pen: boolean; i: number; kind: string } | null>(null);
+  useEffect(() => { setPicked(null); setModal(null); }, [pitcherId]);
 
   const byType = (key: "velo" | "ivb" | "hb" | "spin" | "relH" | "relS" | "ext"): Series[] => shown.map((t) => {
     const values = outs.map((o) => { const x = o.byType[t]; return x && x.n >= 3 && x[key] != null ? (x[key] as number) : null; });
@@ -89,6 +98,17 @@ export default function Trends({ data, pitcherId, onPitcher, pitcher, loading, f
     setBusy(false);
   };
   const pin = pins.find((p) => p.id === selPin) ?? null;
+  const hasG = allGameOuts.length > 0 && source !== "pens", hasP = penOutsAll.length > 0 && source !== "games";
+  const kindNow: "game" | "pen" = snapKind === "pen" ? (hasP ? "pen" : "game") : hasG ? "game" : "pen";
+  const snapOuts = kindNow === "pen" ? penOutsAll : allGameOuts;
+  const endDay = wr?.to ?? lastDay;
+  const snapI = (() => { let k = -1; snapOuts.forEach((o, j) => { if (o.date <= endDay) k = j; }); return k; })();
+  const kindOf = (o: { pen: boolean; game: string }) => (o.pen ? "Bullpen" : (events.find((e) => e.id === o.game)?.kind ?? "outing").replace(/^./, (c) => c.toUpperCase()));
+  const openEvent = (e: { id: string; kind: string }) => {
+    const pen = e.kind === "pen", list = pen ? penOutsAll : allGameOuts, i = list.findIndex((o) => o.game === e.id);
+    if (i >= 0) setModal({ pen, i, kind: kindOf(list[i]) });
+  };
+  const mList = modal ? (modal.pen ? penOutsAll : allGameOuts) : [];
 
   return (
     <div className="layout ars-layout">
@@ -153,9 +173,42 @@ export default function Trends({ data, pitcherId, onPitcher, pitcher, loading, f
             <span className="hint wl-range-sum">{wEvents.filter((e) => e.kind !== "pen").length} outings · {wEvents.filter((e) => e.kind === "pen").length} pens · {wEvents.reduce((a, e) => a + e.n, 0)} pitches in this range</span>
           </div>
         )}
+        {modal && mList[modal.i] && (
+          <OutingModal outs={mList} i={modal.i} types={types} rowsBy={rowsBy} n={baseN} onN={setBaseN} pins={pins} kind={modal.kind}
+            rest={modal.i > 0 ? Math.round((Date.parse(mList[modal.i].date) - Date.parse(mList[modal.i - 1].date)) / 86400000) : null}
+            onStep={(d) => setModal((m) => (m ? { ...m, i: m.i + d, kind: kindOf(mList[m.i + d]) } : m))} onClose={() => setModal(null)} />
+        )}
         {pitcher && outs.length < 2 && <p className="hint ars-empty">Trends need at least 2 {source === "pens" ? "bullpens" : "outings"} in this date range and these filters. Pick a longer range above.</p>}
         {pitcher && outs.length >= 2 && (
           <>
+            <section className="card tr-sec"><div className="sec-title">Workload <span className="ars-sub">games and bullpens, whatever the games/pens toggle says</span></div>
+              <WorkloadChart events={wEvents} axis={axis} onPick={openEvent} />
+              <div className="tr-grid tr-roll">
+                <TrendChart title="Rolling pitch totals" unit="(games + pens, at each game)" series={(() => {
+                  const roll = (d: string, n: number) => events.filter((e) => { const k = (Date.parse(d) - Date.parse(e.date)) / 86400000; return k >= 0 && k < n; }).reduce((a, e) => a + e.n, 0);
+                  return [{ name: "Last 7 days", color: "#eaaa00", values: gameOuts.map((o) => roll(o.date, 7)) }, { name: "Last 28 days", color: "#ef8a5a", values: gameOuts.map((o) => roll(o.date, 28)) }];
+                })()} fmt={(v) => v.toFixed(0)} zero legend outs={gameOuts} axis={axis} pins={wPins} selPin={selPin} onPin={common.onPin} />
+              </div>
+            </section>
+            {snapI >= 0 && (
+              <section className="card tr-sec sn-sec">
+                <div className="sn-top">
+                  <div className="sec-title">Recent snapshot <span className="ars-sub">{shortDateY(snapOuts[snapI].date)} · {kindOf(snapOuts[snapI])}{!snapOuts[snapI].pen && snapOuts[snapI].opp ? ` vs ${snapOuts[snapI].opp}` : ""} · {snapOuts[snapI].n} pitches</span></div>
+                  {hasG && hasP && (
+                    <div className="segmented" role="radiogroup" aria-label="Games or bullpens">
+                      <button type="button" role="radio" aria-checked={kindNow === "game"} className={kindNow === "game" ? "is-on" : ""} onClick={() => { setSnapKind("game"); setPicked(null); }}>Last outing</button>
+                      <button type="button" role="radio" aria-checked={kindNow === "pen"} className={kindNow === "pen" ? "is-on" : ""} onClick={() => { setSnapKind("pen"); setPicked(null); }}>Last bullpen</button>
+                    </div>
+                  )}
+                  <div className="segmented" role="radiogroup" aria-label="Compare with">
+                    <span className="sn-lab">Normal =</span>
+                    {BASES.map(([v, l]) => <button key={l} type="button" role="radio" aria-checked={baseN === v} className={baseN === v ? "is-on" : ""} onClick={() => setBaseN(v)}>{l}</button>)}
+                  </div>
+                </div>
+                <SnapshotBody outs={snapOuts} i={snapI} types={types} rowsBy={rowsBy} n={baseN} pins={pins} picked={picked} onPick={setPicked} axis={axis} onJump={setPicked} chartOuts={gameOuts} />
+                <p className="hint">Games are compared with games and bullpens with bullpens. Watch = a big drop in velo or extension · Check = unusual, worth a look · Up = a real gain in velo or extension.</p>
+              </section>
+            )}
             {pin && <BeforeAfter rows={gameRows} pin={pin} types={types} team={pitcher.team} onClose={() => setSelPin(null)} />}
             <div className="tr-types">
               {types.map((t) => (
@@ -178,15 +231,6 @@ export default function Trends({ data, pitcherId, onPitcher, pitcher, loading, f
                 <TrendChart title="Release height" unit="ft" series={byType("relH")} fmt={(v) => v.toFixed(2)} {...common} />
                 <TrendChart title="Release side" unit="ft (+ = 3B side)" series={byType("relS")} fmt={(v) => v.toFixed(2)} {...common} />
                 <TrendChart title="Extension" unit="ft" series={byType("ext")} fmt={(v) => v.toFixed(2)} {...common} />
-              </div>
-            </section>
-            <section className="card tr-sec"><div className="sec-title">Workload <span className="ars-sub">games and bullpens, whatever the games/pens toggle says</span></div>
-              <WorkloadChart events={wEvents} axis={axis} />
-              <div className="tr-grid tr-roll">
-                <TrendChart title="Rolling pitch totals" unit="(games + pens, at each game)" series={(() => {
-                  const roll = (d: string, n: number) => events.filter((e) => { const k = (Date.parse(d) - Date.parse(e.date)) / 86400000; return k >= 0 && k < n; }).reduce((a, e) => a + e.n, 0);
-                  return [{ name: "Last 7 days", color: "#eaaa00", values: gameOuts.map((o) => roll(o.date, 7)) }, { name: "Last 28 days", color: "#ef8a5a", values: gameOuts.map((o) => roll(o.date, 28)) }];
-                })()} fmt={(v) => v.toFixed(0)} zero legend outs={gameOuts} axis={axis} pins={wPins} selPin={selPin} onPin={common.onPin} />
               </div>
             </section>
             <section className="card tr-sec"><div className="sec-title">Results <span className="ars-sub">games only</span></div>

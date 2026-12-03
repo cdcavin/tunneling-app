@@ -81,7 +81,7 @@ export function usePins(pitcherId: string) {
 }
 
 /** Workload events on the calendar: game outings (start / relief / scrimmage) and bullpens. */
-export interface WorkEvent { date: string; kind: "start" | "relief" | "scrimmage" | "pen"; n: number; label: string; intent?: number | null; opp?: string }
+export interface WorkEvent { id: string; date: string; kind: "start" | "relief" | "scrimmage" | "pen"; n: number; label: string; intent?: number | null; opp?: string }
 export function workEvents(games: PitchRow[], pens: { id: string; date: string; n: number; intent: number | null }[]): WorkEvent[] {
   // One bar per day and opponent: a game Trackman split into two files (or a restart) is still one outing.
   const g = new Map<string, PitchRow[]>();
@@ -89,9 +89,9 @@ export function workEvents(games: PitchRow[], pens: { id: string; date: string; 
   const ev: WorkEvent[] = [...g.values()].map((rs) => {
     const first = rs.reduce((a, b) => ((a.inning ?? 99) * 1000 + (a.pa ?? 99) * 10 + (a.pitchNo ?? 9) <= (b.inning ?? 99) * 1000 + (b.pa ?? 99) * 10 + (b.pitchNo ?? 9) ? a : b));
     const kind = rs.some((r) => r.scrimmage) ? "scrimmage" : first.inning === 1 && first.pa === 1 ? "start" : "relief";
-    return { date: rs[0].date, kind, n: rs.length, label: String(rs.length), opp: rs[0].opponent };
+    return { id: `${rs[0].date}|${rs[0].opponent}`, date: rs[0].date, kind, n: rs.length, label: String(rs.length), opp: rs[0].opponent };
   });
-  for (const p of pens) ev.push({ date: p.date, kind: "pen", n: p.n, intent: p.intent, label: p.intent ? `${p.n} · ${Math.round(p.intent * 100)}%` : String(p.n) });
+  for (const p of pens) ev.push({ id: p.id, date: p.date, kind: "pen", n: p.n, intent: p.intent, label: p.intent ? `${p.n} · ${Math.round(p.intent * 100)}%` : String(p.n) });
   return ev.sort((a, b) => a.date.localeCompare(b.date) || (a.kind === "pen" ? 1 : -1));
 }
 

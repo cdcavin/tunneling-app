@@ -6,7 +6,7 @@ const KIND: Record<WorkEvent["kind"], [string, string]> = { start: ["Start", "#e
 const DAY = 86400000;
 const CH = 6.2;
 
-export default function WorkloadChart({ events, axis }: { events: WorkEvent[]; axis: Axis }) {
+export default function WorkloadChart({ events, axis, onPick }: { events: WorkEvent[]; axis: Axis; onPick?: (e: WorkEvent) => void }) {
   const [box, size] = useSize<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   if (!events.length) return <p className="hint">No outings or bullpens in these filters.</p>;
@@ -63,7 +63,7 @@ export default function WorkloadChart({ events, axis }: { events: WorkEvent[]; a
               <text x={(a + b) / 2} y={yy - 3} textAnchor="middle">{lbl}</text></g>;
           })}
           {events.map((e, i) => (
-            <g key={i} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+            <g key={i} className={onPick ? "wl-click" : undefined} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onClick={() => onPick?.(e)}>
               <rect x={bx(i) - 1} y={T} width={bw + 2} height={BASE - T} fill="transparent" />
               <rect x={bx(i)} y={y(e.n)} width={bw} height={BASE - y(e.n)} fill={KIND[e.kind][1]} opacity={hover == null || hover === i ? 0.95 : 0.45} rx={Math.min(2, bw / 3)} />
               {show.has(i) && <text className={`wl-n${e.kind === "pen" ? " pen" : ""}`} x={bx(i) + bw / 2} y={y(e.n) - 4} textAnchor="middle">{e.n}</text>}
@@ -74,14 +74,14 @@ export default function WorkloadChart({ events, axis }: { events: WorkEvent[]; a
               <text className="wl-int-title" x={L} y={IT - 6}>Bullpen intent (pen fastball velo ÷ his game fastball velo)</text>
               {[0.9, 0.95, 1].filter((v) => v > ilo && v < ihi).map((v) => <g key={v}><line className="tc-grid" x1={L} x2={W - R} y1={iy(v)} y2={iy(v)} /><text className="tc-tick" x={L - 6} y={iy(v) + 4} textAnchor="end">{Math.round(v * 100)}%</text></g>)}
               <path d={penIdx.map(({ i, e }, k) => `${k && !axis.breaks.some((b) => b > axis.pos(events[penIdx[k - 1].i].date) && b < axis.pos(e.date)) ? "L" : "M"}${(bx(i) + bw / 2).toFixed(1)},${iy(e.intent!).toFixed(1)}`).join("")} fill="none" stroke={KIND.pen[1]} strokeWidth={1.2} opacity={0.5} />
-              {penIdx.map(({ i, e }) => <circle key={i} cx={bx(i) + bw / 2} cy={iy(e.intent!)} r={hover === i ? 4.5 : 3} fill={KIND.pen[1]} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} />)}
+              {penIdx.map(({ i, e }) => <circle key={i} className={onPick ? "wl-click" : undefined} cx={bx(i) + bw / 2} cy={iy(e.intent!)} r={hover === i ? 4.5 : 3} fill={KIND.pen[1]} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onClick={() => onPick?.(e)} />)}
             </g>
           )}
         </svg>
       </div>
       <p className="hint wl-hover">{h
-        ? `${shortDate(h.date)} · ${KIND[h.kind][0]}${h.opp && h.kind !== "pen" ? ` vs ${h.opp}` : ""} · ${h.n} pitches${h.intent ? ` · intent ${Math.round(h.intent * 100)}%` : ""}`
-        : "Hover a bar or dot for details."}</p>
+        ? `${shortDate(h.date)} · ${KIND[h.kind][0]}${h.opp && h.kind !== "pen" ? ` vs ${h.opp}` : ""} · ${h.n} pitches${h.intent ? ` · intent ${Math.round(h.intent * 100)}%` : ""}${onPick ? " · click for its snapshot" : ""}`
+        : onPick ? "Hover a bar or dot for details · click one for its full snapshot." : "Hover a bar or dot for details."}</p>
     </div>
   );
 }
