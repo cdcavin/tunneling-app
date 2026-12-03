@@ -10,6 +10,7 @@ import { pitchColor } from "../../lib/pitchColors";
 import { compass, type Weather } from "../SpinCard";
 import type { IndexFile, Pitcher } from "../../lib/types";
 import WeatherImpact from "../WeatherImpact";
+import HitterScout from "./HitterScout";
 
 /** Typical game-time air by month at each Big 12 park (pipeline/park_climate.py, served at /data/parks_climate.json). */
 interface ClimMonth { tempF: number; rh: number; hPa: number; windMph: number; rho: number }
@@ -42,6 +43,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 interface Props { data: IndexFile; pitcherId: string; onPitcher: (id: string) => void; pitcher: Pitcher | null; loading: boolean; filters: Filters; onFilters: (f: Filters) => void }
 
 export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading, filters, onFilters }: Props) {
+  const [view, setView] = useState<"hitters" | "weather">("hitters");
   const [park, setPark] = useState(HOME_KEY);
   const [date, setDate] = useState(today);
   const [time, setTime] = useState("18:30");
@@ -105,6 +107,12 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
         </section>
       </aside>
       <main className="ars-main gp-main">
+        <div className="tv-tabs" role="tablist" aria-label="Game prep views">
+          <button type="button" role="tab" aria-selected={view === "hitters"} className={view === "hitters" ? "is-on" : ""} onClick={() => setView("hitters")}>Opponent hitters</button>
+          <button type="button" role="tab" aria-selected={view === "weather"} className={view === "weather" ? "is-on" : ""} onClick={() => setView("weather")}>Weather &amp; park</button>
+        </div>
+        {view === "hitters" && <HitterScout />}
+        {view === "weather" && <>
         <section className="card gp-wx">
           <div className="sec-title">Weather &amp; park <span className="ars-sub">{PARKS[park]?.name}, {PARKS[park]?.city}{PARKS[park]?.roof && " · retractable roof (assumes open)"}</span></div>
           {wx ? (
@@ -156,7 +164,7 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
             <WeatherImpact rows={rows} focusType={lines[0]?.type ?? ""} />
           </section>
         )}
-        <section className="card gp-soon"><div className="sec-title">Hitter scouting</div><p className="hint">Opponent hitter cards come next.</p></section>
+        </>}
       </main>
     </div>
   );
