@@ -505,6 +505,33 @@ if MODE == "teamcodes":
         print(f"{t}\t{n}\t{league[t].most_common(1)[0][0]}\t{stad[t].most_common(1)[0][0] if stad[t] else '-'}")
     sys.exit(0)
 
+if MODE == "v3folders":
+    from collections import Counter
+    f = FTP(quiet=True)
+    sub, ext, bat_where = Counter(), Counter(), Counter()
+    days = 0
+    for y, yd, *_ in f.ls_attr("/v3"):
+        if not (yd and y.isdigit()) or y < "2025": continue
+        for m, md, *_ in f.ls_attr(f"/v3/{y}"):
+            if not md: continue
+            for d, dd, *_ in f.ls_attr(f"/v3/{y}/{m}"):
+                if not dd: continue
+                days += 1
+                for n, isdir, *_ in f.ls_attr(f"/v3/{y}/{m}/{d}"):
+                    if isdir:
+                        sub[n] += 1
+                        if n != "CSV":
+                            for fn, fd, *_ in f.ls_attr(f"/v3/{y}/{m}/{d}/{n}"):
+                                if not fd:
+                                    ext[(n, fn.rsplit(".", 1)[-1].lower(), bool(re.search("bat", fn, re.I)))] += 1
+                                    if re.search("bat", fn, re.I): bat_where[(n, WVU_NAME.search(fn) is not None)] += 1
+                    else: sub["(files directly in day folder)"] += 1
+    print(f"{days} day folders since 2025")
+    print("subfolders under each day:", sub.most_common())
+    print("files in non-CSV subfolders (folder, ext, has 'bat'):", ext.most_common(30))
+    print("bat files outside CSV (folder, at WVU park):", bat_where.most_common())
+    sys.exit(0)
+
 if MODE == "batpeek2":
     from collections import Counter
     f = FTP(quiet=True)
