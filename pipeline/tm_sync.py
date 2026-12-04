@@ -641,6 +641,11 @@ if MODE == "batpeek":
                 print(f"not JSON ({type(e).__name__}); first bytes: {head!r}")
     sys.exit(0)
 
+if MODE in ("cvpitches", "cvpitches-dry"):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import cv_pitches
+    cv_pitches.run(lambda quiet=False: FTP(quiet), upload=(MODE == "cvpitches")); sys.exit(0)
+
 if MODE in ("pens", "pens-dry"):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import pens
@@ -736,6 +741,12 @@ if MODE in ("dry", "sync"):
             rosters.run(upload=True)
         except Exception as e:
             print(f"rosters step failed ({type(e).__name__}: {e}); games were synced anyway")
+        try:
+            import cv_pitches
+            print("\n========== pitches at WVU's park (video project) ==========")
+            cv_pitches.run(lambda quiet=False: FTP(quiet), upload=True)
+        except Exception as e:
+            print(f"video pitch list failed ({type(e).__name__}: {e}); games were synced anyway")
     sys.exit(0)
 f = FTP()
 if MODE == "compare":

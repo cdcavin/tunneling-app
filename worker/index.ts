@@ -304,6 +304,10 @@ export default {
       const r2 = await fromR2(`rosters/${rosM[1]}.json.gz`);
       return r2 ?? json({ team: rosM[1], players: [] }, 404);
     }
+    if (pathname === "/data/cv/pitches.json") {
+      const r2 = await fromR2("cv/pitches.json.gz");
+      return r2 ?? json({ rows: [] }, 404);
+    }
     if (pathname === "/data/hitters/index.json") {
       const r2 = await fromR2("hitters/index.json.gz");
       return r2 ?? json({ teams: {} });
