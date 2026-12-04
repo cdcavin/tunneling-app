@@ -1493,3 +1493,10 @@ button.primary.wide { width: 100%; }
 .hs-who .segmented { margin: 0; }
 .hs-from { display: block; font-size: 11px; color: #eaaa00; }
 .hs-from.dim { color: var(--muted); }
+
+.sp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 8px 0; }
+.sp-fig { margin: 0; }
+.sp-t { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.sp-bg { fill: var(--bg); stroke: var(--line); }
+.sp-oval { fill: none; stroke-width: 1.8; stroke-dasharray: 5 3; }
+.sp-cap { font-size: 12px; color: var(--ink-2); margin: 4px 0 0; }

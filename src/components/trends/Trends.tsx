@@ -227,7 +227,7 @@ export default function Trends({ data, pitcherId, onPitcher, pitcher, loading, f
                     {BASES.map(([v, l]) => <button key={l} type="button" role="radio" aria-checked={baseN === v} className={baseN === v ? "is-on" : ""} onClick={() => setBaseN(v)}>{l}</button>)}
                   </div>
                 </div>
-                <SnapshotBody outs={snapOuts} i={snapI} types={types} rowsBy={rowsBy} n={baseN} pins={pins} picked={picked} onPick={setPicked} axis={axis} onJump={setPicked} chartOuts={gameOuts} />
+                <SnapshotBody outs={snapOuts} i={snapI} types={types} rowsBy={rowsBy} n={baseN} pins={pins} picked={picked} onPick={setPicked} axis={axis} onJump={setPicked} chartOuts={gameOuts} throws={pitcher?.throws} />
                 <p className="hint">Games are compared with games and bullpens with bullpens. Watch = a big drop in velo or extension · Check = unusual, worth a look · Up = a real gain in velo or extension.</p>
               </section>
             )}

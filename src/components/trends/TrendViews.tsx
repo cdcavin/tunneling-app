@@ -119,7 +119,7 @@ export function FatigueView({ gameOuts, rowsBy, types }: { gameOuts: Outing[]; r
     const bins = new Map<number, number[]>();
     rs.forEach((r, i) => {
       if (r.type !== tt) return;
-      const v = k === "ext" ? releaseOf(r).extension : k === "relH" ? releaseOf(r).height : k === "spin" ? r.spin : r[k];
+      const v = k === "ext" ? releaseOf(r).extension : k === "relH" ? releaseOf(r).height : k === "relS" ? releaseOf(r).side : k === "spin" ? r.spin : r[k];
       if (v == null || !Number.isFinite(v)) return;
       const b = Math.floor(i / BIN); const a = bins.get(b); if (a) a.push(v); else bins.set(b, [v]);
     });

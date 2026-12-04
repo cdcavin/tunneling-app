@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { pitchColor } from "../../lib/pitchColors";
 import { countOutcomes } from "../../lib/outcomes";
 import { tally } from "../../lib/sequencing";
-import { cell, flagsAt, METS, shapeRead, type Flag } from "../../lib/monitor";
+import { cell, flagsAt, METS, releaseRead, shapeRead, type Flag } from "../../lib/monitor";
+import { releaseOf } from "../../lib/arsenalStats";
 import { pinColor, pinLabel, shortDate, type Axis, type Outing, type Pin } from "../../lib/trends";
 import type { PitchRow } from "../../lib/types";
 import TrendChart from "./TrendChart";
@@ -22,9 +23,9 @@ const RT: [keyof Rates, string, 1 | -1, string][] = [["whiff", "Whiff%", 1, "Mis
 const pc = (v: number | null | undefined) => (v == null ? "—" : `${(v * 100).toFixed(0)}%`);
 
 /** One outing judged against his own earlier outings of the same kind: flags, the pitch shape monitor, and results. */
-export function SnapshotBody({ outs, i, types, rowsBy, n, pins, picked, onPick, axis, onJump, chartOuts }: {
+export function SnapshotBody({ outs, i, types, rowsBy, n, pins, picked, onPick, axis, onJump, chartOuts, throws }: {
   outs: Outing[]; i: number; types: string[]; rowsBy: Map<string, PitchRow[]>; n: number | null; pins: Pin[];
-  picked?: string | null; onPick?: (t: string | null) => void; axis?: Axis; onJump?: (t: string) => void; chartOuts?: Outing[];
+  picked?: string | null; onPick?: (t: string | null) => void; axis?: Axis; onJump?: (t: string) => void; chartOuts?: Outing[]; throws?: "Right" | "Left";
 }) {
   const o = outs[i];
   const flags = useMemo(() => flagsAt(outs, i, types, n), [outs, i, types, n]);
@@ -56,7 +57,7 @@ export function SnapshotBody({ outs, i, types, rowsBy, n, pins, picked, onPick, 
       <div className="sn-sub">Pitch shape monitor <span className="ars-sub">vs his {n == null ? "earlier" : `last ${n}`} {o.pen ? "bullpens" : "outings"} before this one{onPick ? " · click a pitch for its results over time" : ""}</span></div>
       <div className="sn-cards">
         {here.map((t) => {
-          const sh = shapeRead(outs, i, t, n);
+          const sh = shapeRead(outs, i, t, n), rl = releaseRead(outs, i, t, n);
           return (
             <div key={t} role={onPick ? "button" : undefined} tabIndex={onPick ? 0 : undefined} className={`sn-card${picked === t ? " is-on" : ""}${onPick ? " can" : ""}`} style={{ borderTopColor: pitchColor(t) }}
               onClick={() => onPick?.(picked === t ? null : t)} onKeyDown={(e) => { if (onPick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onPick(picked === t ? null : t); } }}>
@@ -74,6 +75,7 @@ export function SnapshotBody({ outs, i, types, rowsBy, n, pins, picked, onPick, 
                 );
               })}
               <div className="sn-shape">Overall shape: {sh ? <b className={sh.unusual ? "bad" : "ok"}>{sh.unusual ? "Unusual" : "Normal"}</b> : <span className="dim">needs more {o.pen ? "bullpens" : "outings"}</span>}</div>
+              <div className="sn-shape">Release point: {rl ? <b className={rl.unusual ? "bad" : "ok"}>{rl.unusual ? "Moved" : "Normal"}</b> : <span className="dim">needs more {o.pen ? "bullpens" : "outings"}</span>}</div>
             </div>
           );
         })}
@@ -90,13 +92,14 @@ export function SnapshotBody({ outs, i, types, rowsBy, n, pins, picked, onPick, 
           </div>
         </>
       )}
-      {picked && axis && onPick && <PitchResults t={picked} outs={chartOuts ?? outs} rowsBy={rowsBy} axis={axis} onClose={() => onPick(null)} />}
+      {picked && onPick && <ShapePlots t={picked} outs={outs} i={i} n={n} rowsBy={rowsBy} types={here} throws={throws ?? "Right"} unusual={!!shapeRead(outs, i, picked, n)?.unusual} moved={!!releaseRead(outs, i, picked, n)?.unusual} onClose={() => onPick(null)} />}
+      {picked && axis && onPick && !o.pen && <PitchResults t={picked} outs={chartOuts ?? outs} rowsBy={rowsBy} axis={axis} />}
     </div>
   );
 }
 
 /** One pitch's results by outing. */
-function PitchResults({ t, outs, rowsBy, axis, onClose }: { t: string; outs: Outing[]; rowsBy: Map<string, PitchRow[]>; axis: Axis; onClose: () => void }) {
+function PitchResults({ t, outs, rowsBy, axis }: { t: string; outs: Outing[]; rowsBy: Map<string, PitchRow[]>; axis: Axis }) {
   const g = outs.filter((o) => !o.pen);
   const per = g.map((o) => { const rs = (rowsBy.get(o.game) ?? []).filter((r) => r.type === t); return rs.length >= 3 ? { ...rates(rs), usage: rs.length / o.n } : null; });
   const s = (k: keyof Rates, name: string, color: string) => [{ name, color, values: per.map((p) => (p ? p[k] ?? null : null)) }];
@@ -104,7 +107,7 @@ function PitchResults({ t, outs, rowsBy, axis, onClose }: { t: string; outs: Out
   const f = (v: number) => `${(v * 100).toFixed(0)}%`;
   return (
     <div className="sn-pr" style={{ borderTopColor: pitchColor(t) }}>
-      <div className="sn-pr-head"><div className="sec-title">{t} results by outing</div><button type="button" className="ghost" onClick={onClose}>Close</button></div>
+      <div className="sn-pr-head"><div className="sec-title">{t} results by outing</div></div>
       {g.length < 2 ? <p className="hint">Needs 2+ game outings in this range.</p> : (
         <div className="tr-grid tr-grid-3">
           <TrendChart title="Usage" series={s("usage", "Usage", pitchColor(t))} fmt={f} outs={g} axis={axis} pins={[]} selPin={null} onPin={noop} />
@@ -117,6 +120,96 @@ function PitchResults({ t, outs, rowsBy, axis, onClose }: { t: string; outs: Out
       )}
       <p className="hint">Outings where he threw fewer than 3 of this pitch are left out.</p>
     </div>
+  );
+}
+
+type Pt = { x: number; y: number };
+const avg = (ps: Pt[]) => ({ x: ps.reduce((a, p) => a + p.x, 0) / ps.length, y: ps.reduce((a, p) => a + p.y, 0) / ps.length });
+/** Oval holding about 90% of the points (2-D normal, chi-square 4.61), as an SVG path in data units. */
+function oval(ps: Pt[]): { c: Pt; a: number; b: number; ang: number } | null {
+  if (ps.length < 5) return null;
+  const c = avg(ps), n = ps.length - 1;
+  const sxx = ps.reduce((a, p) => a + (p.x - c.x) ** 2, 0) / n, syy = ps.reduce((a, p) => a + (p.y - c.y) ** 2, 0) / n, sxy = ps.reduce((a, p) => a + (p.x - c.x) * (p.y - c.y), 0) / n;
+  const tr = sxx + syy, det = sxx * syy - sxy * sxy, d = Math.sqrt(Math.max(0, tr * tr / 4 - det));
+  const l1 = tr / 2 + d, l2 = Math.max(tr / 2 - d, 1e-6), ang = Math.atan2(l1 - sxx, sxy || 1e-9);
+  return { c, a: Math.sqrt(4.61 * l1), b: Math.sqrt(4.61 * l2), ang };
+}
+
+/** Normal vs now for one pitch: movement and release point, his other pitches faint behind. */
+function ShapePlots({ t, outs, i, n, rowsBy, types, throws, unusual, moved, onClose }: {
+  t: string; outs: Outing[]; i: number; n: number | null; rowsBy: Map<string, PitchRow[]>; types: string[]; throws: "Right" | "Left"; unusual: boolean; moved: boolean; onClose: () => void;
+}) {
+  const o = outs[i];
+  const base: PitchRow[] = [];
+  let used = 0;
+  for (let j = i - 1; j >= 0 && (n == null || used < n); j--) {
+    const rs = rowsBy.get(outs[j].game) ?? [];
+    if (rs.filter((r) => r.type === t).length >= 3) { base.push(...rs); used++; }
+  }
+  const now = (rowsBy.get(o.game) ?? []).filter((r) => r.type === t);
+  const kind = o.pen ? "bullpens" : "outings";
+  return (
+    <div className="sn-pr" style={{ borderTopColor: pitchColor(t) }}>
+      <div className="sn-pr-head"><div className="sec-title">{t}: normal vs this {o.pen ? "bullpen" : "outing"} <span className="ars-sub">normal = his {used} {kind} before this one{n != null ? ` (last ${n})` : ""}</span></div><button type="button" className="ghost" onClick={onClose}>Close</button></div>
+      {used < 3 || now.length < 3 ? <p className="hint">Needs 3+ earlier {kind} with this pitch to draw his normal.</p> : (
+        <div className="sp-grid">
+          <Scatter title="Movement" sub="pitcher's view · inches" t={t} types={types} base={base} now={now} flag={unusual} flagText="Shape unusual"
+            pt={(r) => ({ x: r.hb, y: r.ivb })} unit="″" dp={1} xl={throws === "Right" ? ["◀ Glove side", "Arm side ▶"] : ["◀ Arm side", "Glove side ▶"]} yl="IVB" xName="HB" yName="IVB" fixed={27} />
+          <Scatter title="Release point" sub="pitcher's view · feet" t={t} types={types} base={base} now={now} flag={moved} flagText="Release moved"
+            pt={(r) => { const q = releaseOf(r); return { x: q.side, y: q.height }; }} unit=" ft" dp={2} xl={["◀ 1B side", "3B side ▶"]} yl="Height" xName="side" yName="height" />
+        </div>
+      )}
+      <p className="hint">Faint dots = his pitches before this one (the oval holds about 90% of this pitch's). Solid dots = this {o.pen ? "bullpen" : "outing"}. The arrow runs from his normal average to today's.</p>
+    </div>
+  );
+}
+
+function Scatter({ title, sub, t, types, base, now, flag, flagText, pt, unit, dp, xl, yl, xName, yName, fixed }: {
+  title: string; sub: string; t: string; types: string[]; base: PitchRow[]; now: PitchRow[]; flag: boolean; flagText: string;
+  pt: (r: PitchRow) => Pt; unit: string; dp: number; xl: [string, string]; yl: string; xName: string; yName: string; fixed?: number;
+}) {
+  const ok = (p: Pt) => Number.isFinite(p.x) && Number.isFinite(p.y);
+  const bAll = base.map((r) => ({ r, p: pt(r) })).filter((x) => ok(x.p));
+  const bT = bAll.filter((x) => x.r.type === t).map((x) => x.p), nT = now.map(pt).filter(ok);
+  const others = bAll.filter((x) => x.r.type !== t && types.includes(x.r.type));
+  const ov = oval(bT), mB = avg(bT), mN = avg(nT);
+  const S = 300, P = 26;
+  let x0: number, x1: number, y0: number, y1: number;
+  if (fixed) { x0 = -fixed; x1 = fixed; y0 = -fixed; y1 = fixed; }
+  else {
+    const all = [...bAll.map((x) => x.p), ...nT];
+    const xs = all.map((p) => p.x).sort((a, b) => a - b), ys = all.map((p) => p.y).sort((a, b) => a - b);
+    const q = (v: number[], f: number) => v[Math.min(v.length - 1, Math.max(0, Math.round(f * (v.length - 1))))];
+    const cx = (q(xs, 0.01) + q(xs, 0.99)) / 2, cy = (q(ys, 0.01) + q(ys, 0.99)) / 2;
+    const half = Math.max(q(xs, 0.99) - q(xs, 0.01), q(ys, 0.99) - q(ys, 0.01), 0.5) / 2 + 0.25;
+    x0 = cx - half; x1 = cx + half; y0 = cy - half; y1 = cy + half;
+  }
+  const X = (v: number) => P + ((v - x0) / (x1 - x0)) * (S - 2 * P), Y = (v: number) => S - P - ((v - y0) / (y1 - y0)) * (S - 2 * P);
+  const k = (S - 2 * P) / (x1 - x0);
+  const col = pitchColor(t), hot = flag ? "#ffb300" : col;
+  const dx = mN.x - mB.x, dy = mN.y - mB.y, far = Math.hypot(dx * k, dy * k) > 6;
+  const sg = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(dp)}${unit}`;
+  const id = `sp-ah-${title.replace(/\W/g, "")}-${t.replace(/\W/g, "")}`;
+  return (
+    <figure className="chart sp-fig">
+      <div className="sp-t"><b>{title}</b><span className="ars-sub">{sub}</span>{flag && <span className="sn-pill p-amb">{flagText}</span>}</div>
+      <svg viewBox={`0 0 ${S} ${S + 14}`} role="img" aria-label={`${title}: ${t}, his normal vs this outing`}>
+        <defs><marker id={id} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill={hot} /></marker></defs>
+        <rect className="sp-bg" x={P} y={P} width={S - 2 * P} height={S - 2 * P} />
+        {fixed ? <><line className="mvmt-axis" x1={X(0)} x2={X(0)} y1={P} y2={S - P} /><line className="mvmt-axis" x1={P} x2={S - P} y1={Y(0)} y2={Y(0)} /></> : null}
+        <text className="mvmt-side" x={P} y={S - 6}>{xl[0]}</text>
+        <text className="mvmt-side" x={S - P} y={S - 6} textAnchor="end">{xl[1]}</text>
+        <text className="mvmt-side" x={P + 2} y={P - 8}>{yl} ▲</text>
+        {others.map((x, j) => <circle key={`o${j}`} cx={X(x.p.x)} cy={Y(x.p.y)} r={2} fill={pitchColor(x.r.type)} opacity={0.12} />)}
+        {bT.map((p, j) => <circle key={`b${j}`} cx={X(p.x)} cy={Y(p.y)} r={2.6} fill={col} opacity={0.3} />)}
+        {ov && <ellipse cx={X(ov.c.x)} cy={Y(ov.c.y)} rx={ov.a * k} ry={ov.b * k} transform={`rotate(${(-ov.ang * 180) / Math.PI} ${X(ov.c.x)} ${Y(ov.c.y)})`} className="sp-oval" stroke={hot} />}
+        {nT.map((p, j) => <circle key={`n${j}`} cx={X(p.x)} cy={Y(p.y)} r={3.4} fill={col} stroke="#ffffff" strokeWidth={0.8} />)}
+        <circle cx={X(mB.x)} cy={Y(mB.y)} r={6} fill="none" stroke="#ffffff" strokeWidth={2} />
+        {far && <line x1={X(mB.x)} y1={Y(mB.y)} x2={X(mN.x)} y2={Y(mN.y)} stroke={hot} strokeWidth={2.5} markerEnd={`url(#${id})`} />}
+        <circle cx={X(mN.x)} cy={Y(mN.y)} r={6} fill={hot} stroke="#ffffff" strokeWidth={2} />
+      </svg>
+      <p className="sp-cap">Normal {mB.x.toFixed(dp)}{unit} {xName}, {mB.y.toFixed(dp)}{unit} {yName} → now {mN.x.toFixed(dp)}{unit}, {mN.y.toFixed(dp)}{unit} · <b>{sg(dy)} {yName}, {sg(dx)} {xName}</b></p>
+    </figure>
   );
 }
 

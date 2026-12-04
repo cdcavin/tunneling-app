@@ -9,20 +9,22 @@ import type { Outing } from "./trends";
  *  - Shape: Mahalanobis distance on velo, spin, IVB and HB together, so a combination he doesn't throw is caught
  *    even when each number alone looks normal.
  */
-export type MetKey = "velo" | "spin" | "ivb" | "hb" | "ext" | "relH";
+export type MetKey = "velo" | "spin" | "ivb" | "hb" | "ext" | "relH" | "relS";
 export const METS: { key: MetKey; label: string; unit: string; dp: number }[] = [
   { key: "velo", label: "Velo", unit: "mph", dp: 1 }, { key: "spin", label: "Spin", unit: "rpm", dp: 0 },
   { key: "ivb", label: "IVB", unit: "in", dp: 1 }, { key: "hb", label: "HB", unit: "in", dp: 1 },
   { key: "ext", label: "Extension", unit: "ft", dp: 2 }, { key: "relH", label: "Rel. height", unit: "ft", dp: 2 },
+  { key: "relS", label: "Rel. side", unit: "ft", dp: 2 },
 ];
 const SHAPE: MetKey[] = ["velo", "spin", "ivb", "hb"];
+const RELEASE: MetKey[] = ["relH", "relS"];
 const MIN_N = 3;      // pitches of a type in an outing to count it
 const MIN_BASE = 4;   // outings in the baseline to judge anything
 
 export type Read = "Normal" | "Up" | "Down" | "Well up" | "Well down";
 export interface Cell { v: number; base: number | null; d: number | null; z: number | null; read: Read | null }
 export interface ShapeRead { d2: number; unusual: boolean; driver: MetKey | null; n: number }
-export interface Flag { level: "watch" | "check" | "up"; kind: "jump" | "drift" | "shift" | "shape"; type: string; metric: MetKey | null; title: string; value: string; detail: string; method: string; date: string }
+export interface Flag { level: "watch" | "check" | "up"; kind: "jump" | "drift" | "shift" | "shape" | "release"; type: string; metric: MetKey | null; title: string; value: string; detail: string; method: string; date: string }
 
 const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 const sd = (v: number[]) => { const m = mean(v); return Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, v.length - 1)); };
@@ -49,7 +51,7 @@ export function cell(outs: Outing[], i: number, t: string, k: MetKey, n: number 
   return { v, base: m, d: v - m, z, read: readOf(z) };
 }
 /** Smallest spread we trust, so a run of identical outings can't make a tiny change look huge. */
-const floor = (k: MetKey) => ({ velo: 0.25, spin: 15, ivb: 0.3, hb: 0.3, ext: 0.03, relH: 0.03 })[k];
+const floor = (k: MetKey) => ({ velo: 0.25, spin: 15, ivb: 0.3, hb: 0.3, ext: 0.03, relH: 0.03, relS: 0.03 })[k];
 
 function inv(a: number[][]): number[][] | null {
   const n = a.length, m = a.map((r, i) => [...r, ...r.map((_, j) => (i === j ? 1 : 0))]);
@@ -65,8 +67,11 @@ function inv(a: number[][]): number[][] | null {
 const CHI975: Record<number, number> = { 2: 7.38, 3: 9.35, 4: 11.14 };
 
 /** Mahalanobis distance of this outing's pitch shape from his baseline, with the correlation matrix shrunk halfway to identity (few outings). */
-export function shapeRead(outs: Outing[], i: number, t: string, n: number | null): ShapeRead | null {
-  const keys = SHAPE.filter((k) => val(outs[i], t, k) != null);
+export function shapeRead(outs: Outing[], i: number, t: string, n: number | null): ShapeRead | null { return mahal(outs, i, t, n, SHAPE); }
+/** Same test on release height and side together: did his release point move for this pitch. */
+export function releaseRead(outs: Outing[], i: number, t: string, n: number | null): ShapeRead | null { return mahal(outs, i, t, n, RELEASE); }
+function mahal(outs: Outing[], i: number, t: string, n: number | null, use: MetKey[]): ShapeRead | null {
+  const keys = use.filter((k) => val(outs[i], t, k) != null);
   if (keys.length < 2) return null;
   const rows: number[][] = [];
   for (let j = i - 1; j >= 0 && (n == null || rows.length < n); j--) { const r = keys.map((k) => val(outs[j], t, k)); if (r.every((x) => x != null)) rows.unshift(r as number[]); }
@@ -147,6 +152,13 @@ export function flagsAt(outs: Outing[], i: number, types: string[], n: number | 
       out.push({ level: "check", kind: "shape", type: t, metric: null, title: `${t} shape`, value: "Unusual",
         detail: `Velo, spin, IVB and HB together sit outside 97.5% of what's normal for him · most from ${m.label}${c?.d != null ? ` (${fmt(c.d, m.dp)} ${m.unit})` : ""}`,
         method: "Shape change · Mahalanobis", date: o.date });
+    }
+    const rl = releaseRead(outs, i, t, n);
+    if (rl?.unusual) {
+      const h = cell(outs, i, t, "relH", n), sd2 = cell(outs, i, t, "relS", n);
+      out.push({ level: "check", kind: "release", type: t, metric: null, title: `${t} release point`, value: "Moved",
+        detail: `Release height and side together sit outside 97.5% of what's normal for him${h?.d != null ? ` · height ${fmt(h.d, 2)} ft` : ""}${sd2?.d != null ? ` · side ${fmt(sd2.d, 2)} ft` : ""}`,
+        method: "Release change · Mahalanobis", date: o.date });
     }
   }
   const rank = { watch: 0, check: 1, up: 2 };
