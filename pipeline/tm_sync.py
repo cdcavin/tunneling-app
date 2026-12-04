@@ -723,6 +723,19 @@ if MODE in ("dry", "sync"):
         pens.run(lambda quiet=False: FTP(quiet), upload=(MODE == "sync"))
     except Exception as e:
         print(f"bullpens step failed ({type(e).__name__}: {e}); games were synced anyway")
+    if MODE == "sync":
+        try:
+            import hitters
+            print("\n========== opponent hitters ==========")
+            hitters.run(lambda quiet=False: FTP(quiet), upload=True)
+        except Exception as e:
+            print(f"hitters step failed ({type(e).__name__}: {e}); games were synced anyway")
+        try:
+            import rosters
+            print("\n========== rosters ==========")
+            rosters.run(upload=True)
+        except Exception as e:
+            print(f"rosters step failed ({type(e).__name__}: {e}); games were synced anyway")
     sys.exit(0)
 f = FTP()
 if MODE == "compare":
