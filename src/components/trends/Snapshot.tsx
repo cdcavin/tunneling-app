@@ -125,16 +125,6 @@ function PitchResults({ t, outs, rowsBy, axis }: { t: string; outs: Outing[]; ro
 
 type Pt = { x: number; y: number };
 const avg = (ps: Pt[]) => ({ x: ps.reduce((a, p) => a + p.x, 0) / ps.length, y: ps.reduce((a, p) => a + p.y, 0) / ps.length });
-/** Oval holding about 90% of the points (2-D normal, chi-square 4.61), as an SVG path in data units. */
-function oval(ps: Pt[]): { c: Pt; a: number; b: number; ang: number } | null {
-  if (ps.length < 5) return null;
-  const c = avg(ps), n = ps.length - 1;
-  const sxx = ps.reduce((a, p) => a + (p.x - c.x) ** 2, 0) / n, syy = ps.reduce((a, p) => a + (p.y - c.y) ** 2, 0) / n, sxy = ps.reduce((a, p) => a + (p.x - c.x) * (p.y - c.y), 0) / n;
-  const tr = sxx + syy, det = sxx * syy - sxy * sxy, d = Math.sqrt(Math.max(0, tr * tr / 4 - det));
-  const l1 = tr / 2 + d, l2 = Math.max(tr / 2 - d, 1e-6), ang = Math.atan2(l1 - sxx, sxy || 1e-9);
-  return { c, a: Math.sqrt(4.61 * l1), b: Math.sqrt(4.61 * l2), ang };
-}
-
 /** Normal vs now for one pitch: movement and release point, his other pitches faint behind. */
 function ShapePlots({ t, outs, i, n, rowsBy, types, throws, unusual, moved, onClose }: {
   t: string; outs: Outing[]; i: number; n: number | null; rowsBy: Map<string, PitchRow[]>; types: string[]; throws: "Right" | "Left"; unusual: boolean; moved: boolean; onClose: () => void;
@@ -159,7 +149,7 @@ function ShapePlots({ t, outs, i, n, rowsBy, types, throws, unusual, moved, onCl
             pt={(r) => { const q = releaseOf(r); return { x: q.side, y: q.height }; }} unit=" ft" dp={2} xl={["◀ 1B side", "3B side ▶"]} yl="Height" xName="side" yName="height" />
         </div>
       )}
-      <p className="hint">Faint dots = his pitches before this one (the oval holds about 90% of this pitch's). Solid dots = this {o.pen ? "bullpen" : "outing"}. The arrow runs from his normal average to today's.</p>
+      <p className="hint">Hollow dots = this pitch before this {o.pen ? "bullpen" : "outing"} (his normal); very faint dots = his other pitches. Solid dots = this {o.pen ? "bullpen" : "outing"}. White ring = his normal average, filled dot = today's average, arrow = the change.</p>
     </div>
   );
 }
@@ -172,7 +162,7 @@ function Scatter({ title, sub, t, types, base, now, flag, flagText, pt, unit, dp
   const bAll = base.map((r) => ({ r, p: pt(r) })).filter((x) => ok(x.p));
   const bT = bAll.filter((x) => x.r.type === t).map((x) => x.p), nT = now.map(pt).filter(ok);
   const others = bAll.filter((x) => x.r.type !== t && types.includes(x.r.type));
-  const ov = oval(bT), mB = avg(bT), mN = avg(nT);
+  const mB = avg(bT), mN = avg(nT);
   const S = 300, P = 26;
   let x0: number, x1: number, y0: number, y1: number;
   if (fixed) { x0 = -fixed; x1 = fixed; y0 = -fixed; y1 = fixed; }
@@ -201,12 +191,11 @@ function Scatter({ title, sub, t, types, base, now, flag, flagText, pt, unit, dp
         <text className="mvmt-side" x={S - P} y={S - 6} textAnchor="end">{xl[1]}</text>
         <text className="mvmt-side" x={P + 2} y={P - 8}>{yl} ▲</text>
         {others.map((x, j) => <circle key={`o${j}`} cx={X(x.p.x)} cy={Y(x.p.y)} r={2} fill={pitchColor(x.r.type)} opacity={0.12} />)}
-        {bT.map((p, j) => <circle key={`b${j}`} cx={X(p.x)} cy={Y(p.y)} r={2.6} fill={col} opacity={0.3} />)}
-        {ov && <ellipse cx={X(ov.c.x)} cy={Y(ov.c.y)} rx={ov.a * k} ry={ov.b * k} transform={`rotate(${(-ov.ang * 180) / Math.PI} ${X(ov.c.x)} ${Y(ov.c.y)})`} className="sp-oval" stroke={hot} />}
-        {nT.map((p, j) => <circle key={`n${j}`} cx={X(p.x)} cy={Y(p.y)} r={3.4} fill={col} stroke="#ffffff" strokeWidth={0.8} />)}
-        <circle cx={X(mB.x)} cy={Y(mB.y)} r={6} fill="none" stroke="#ffffff" strokeWidth={2} />
+        {bT.map((p, j) => <circle key={`b${j}`} cx={X(p.x)} cy={Y(p.y)} r={2.6} fill="none" stroke={col} strokeWidth={1} opacity={0.55} />)}
+        {nT.map((p, j) => <circle key={`n${j}`} cx={X(p.x)} cy={Y(p.y)} r={2.6} fill={col} />)}
+        <circle cx={X(mB.x)} cy={Y(mB.y)} r={4} fill="none" stroke="#ffffff" strokeWidth={1.5} />
         {far && <line x1={X(mB.x)} y1={Y(mB.y)} x2={X(mN.x)} y2={Y(mN.y)} stroke={hot} strokeWidth={2.5} markerEnd={`url(#${id})`} />}
-        <circle cx={X(mN.x)} cy={Y(mN.y)} r={6} fill={hot} stroke="#ffffff" strokeWidth={2} />
+        <circle cx={X(mN.x)} cy={Y(mN.y)} r={4} fill={hot} stroke="#ffffff" strokeWidth={1.5} />
       </svg>
       <p className="sp-cap">Normal {mB.x.toFixed(dp)}{unit} {xName}, {mB.y.toFixed(dp)}{unit} {yName} → now {mN.x.toFixed(dp)}{unit}, {mN.y.toFixed(dp)}{unit} · <b>{sg(dy)} {yName}, {sg(dx)} {xName}</b></p>
     </figure>
