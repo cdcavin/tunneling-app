@@ -641,6 +641,35 @@ if MODE == "batpeek":
                 print(f"not JSON ({type(e).__name__}); first bytes: {head!r}")
     sys.exit(0)
 
+if MODE == "cvcompare":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from collections import Counter, defaultdict
+    from sync import get_json, r2
+    s3 = r2()
+    cv = get_json(s3, "cv/pitches.json.gz")["rows"]
+    cvu = {r["uid"] for r in cv}
+    cvt = {(r.get("date"), str(r.get("utc", ""))[:19]): r["uid"] for r in cv}
+    idx = get_json(s3, "index.json.gz")
+    ids = [p["id"] for p in idx["pitchers"] if str(p["id"]).startswith("WES_MOU__")]
+    app = []
+    for i in ids:
+        d = get_json(s3, f"pitchers/{i}.json.gz", missing_ok=True) or {}
+        app += [r for r in d.get("pitches", []) if r.get("home")]
+    print(f"app WVU home pitches: {len(app):,} from {len(ids)} pitchers · cv list {len(cv):,}")
+    by = defaultdict(Counter)
+    ex = []
+    for r in app:
+        m = str(r.get("date", ""))[:7]; b = by[m]; b["app"] += 1
+        if str(r["id"]) in cvu: b["same_uid"] += 1; continue
+        t = cvt.get((r.get("date"), str(r.get("utc", "")).replace("T", " ")[:19])) or cvt.get((r.get("date"), str(r.get("utc", ""))[:19]))
+        if t: b["same_time_diff_uid"] += 1; len(ex) < 6 and ex.append((r.get("date"), str(r["id"]), t))
+        else: b["not_in_cv"] += 1
+    print("month: app pitches / same uid in cv list / same time but different uid / not found")
+    for m in sorted(by): print(f"  {m}: {by[m]['app']} / {by[m]['same_uid']} / {by[m]['same_time_diff_uid']} / {by[m]['not_in_cv']}")
+    print("examples (date, app uid, cv uid):", ex)
+    print("utc format app vs cv:", repr(app[0].get("utc")) if app else None, repr(cv[0].get("utc")))
+    sys.exit(0)
+
 if MODE in ("cvpitches", "cvpitches-dry"):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import cv_pitches
