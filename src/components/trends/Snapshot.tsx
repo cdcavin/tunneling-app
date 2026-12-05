@@ -74,8 +74,8 @@ export function SnapshotBody({ outs, i, types, rowsBy, n, pins, picked, onPick, 
                   </div>
                 );
               })}
-              <div className="sn-shape">Overall shape: {sh ? <b className={sh.unusual ? "bad" : "ok"}>{sh.unusual ? "Unusual" : "Normal"}</b> : <span className="dim">needs more {o.pen ? "bullpens" : "outings"}</span>}</div>
-              <div className="sn-shape">Release point: {rl ? <b className={rl.unusual ? "bad" : "ok"}>{rl.unusual ? "Moved" : "Normal"}</b> : <span className="dim">needs more {o.pen ? "bullpens" : "outings"}</span>}</div>
+              {sh && <div className="sn-shape">Overall shape: <b className={sh.unusual ? "bad" : "ok"}>{sh.unusual ? "Unusual" : "Normal"}</b></div>}
+              {rl && <div className="sn-shape">Release point: <b className={rl.unusual ? "bad" : "ok"}>{rl.unusual ? "Moved" : "Normal"}</b></div>}
             </div>
           );
         })}

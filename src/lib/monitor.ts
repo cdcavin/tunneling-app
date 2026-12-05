@@ -75,10 +75,11 @@ function mahal(outs: Outing[], i: number, t: string, n: number | null, use: MetK
   if (keys.length < 2) return null;
   const rows: number[][] = [];
   for (let j = i - 1; j >= 0 && (n == null || rows.length < n); j--) { const r = keys.map((k) => val(outs[j], t, k)); if (r.every((x) => x != null)) rows.unshift(r as number[]); }
-  if (rows.length < Math.max(MIN_BASE, keys.length + 2)) return null;
+  if (rows.length < MIN_BASE) return null;
+  const corr = rows.length >= keys.length + 2;
   const mu = keys.map((_, c) => mean(rows.map((r) => r[c]))), s = keys.map((k, c) => Math.max(sd(rows.map((r) => r[c])), floor(k)));
   const zs = rows.map((r) => r.map((x, c) => (x - mu[c]) / s[c]));
-  const R = keys.map((_, a) => keys.map((_, b) => (a === b ? 1 : 0.5 * (zs.reduce((acc, r) => acc + r[a] * r[b], 0) / (zs.length - 1)))));
+  const R = keys.map((_, a) => keys.map((_, b) => (a === b ? 1 : corr ? 0.5 * (zs.reduce((acc, r) => acc + r[a] * r[b], 0) / (zs.length - 1)) : 0)));
   const Ri = inv(R); if (!Ri) return null;
   const z = keys.map((k, c) => (val(outs[i], t, k)! - mu[c]) / s[c]);
   const d2 = z.reduce((acc, zi, a) => acc + zi * z.reduce((x, zj, b) => x + Ri[a][b] * zj, 0), 0);
