@@ -1563,3 +1563,17 @@ button.primary.wide { width: 100%; }
 .tvo-t .tvo-n td { color: var(--muted); }
 .tvo-corr { margin: 12px 0; }
 .tvn-diff.good { color: #66bb6a; } .tvn-diff.bad { color: #ef5350; }
+
+/* Park view */
+.pv-svg { max-width: 560px; }
+.pv-grass { fill: rgba(76,175,80,.16); }
+.pv-dirt { fill: rgba(161,120,80,.22); }
+.pv-fence { fill: none; stroke: #e8eef7; stroke-width: 2.4; }
+.pv-foul { stroke: rgba(255,255,255,.6); stroke-width: 1.2; }
+.pv-dim { font: 600 12px var(--font-cond); fill: #e8eef7; }
+.pv-wall { font: 500 10px var(--font-cond); fill: var(--muted); }
+.pv-wind { stroke: #7fd3ff; stroke-width: 2.4; opacity: .9; }
+.pv-lbl { font: 600 11px var(--font-cond); fill: #e8eef7; }
+.pv-wind-t b { font-size: 15px; }
+.gp-src { margin-bottom: 8px; }
+td.pos { color: #66bb6a; } td.neg { color: #ef5350; }

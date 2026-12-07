@@ -44,6 +44,11 @@ export const PARKS: Record<string, Park> = {
   tcu: { name: "Lupton Stadium", city: "Fort Worth, TX", lat: 32.7075, lon: -97.3683, approx: "from the stadium's campus location" },
   utah: { name: "America First Ballpark", city: "Salt Lake City, UT", lat: 40.7531, lon: -111.8444 },
   surprise: { name: "Surprise Stadium", city: "Surprise, AZ", lat: 33.6278, lon: -112.3778 },
+  cofc: { name: "CofC Baseball Stadium at Patriots Point", city: "Mount Pleasant, SC", lat: 32.795308, lon: -79.902159 },
+  espnwws: { name: "The Stadium at ESPN Wide World of Sports", city: "Kissimmee, FL", lat: 28.3378, lon: -81.5567, approx: "from the complex's location" },
+  coastal: { name: "Springs Brooks Stadium", city: "Conway, SC", lat: 33.7935, lon: -79.0152 },
+  uscupstate: { name: "Cleveland S. Harley Baseball Park", city: "Spartanburg, SC", lat: 35.003968, lon: -81.970142 },
+  maryland: { name: "Bob \"Turtle\" Smith Stadium", city: "College Park, MD", lat: 38.98917, lon: -76.94417 },
 };
 
 /** Park key from a Trackman GameID, e.g. "20260505-GoMart-Private-1" → "gomart". */

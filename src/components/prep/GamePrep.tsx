@@ -11,6 +11,7 @@ import { compass, type Weather } from "../SpinCard";
 import type { IndexFile, Pitcher } from "../../lib/types";
 import WeatherImpact from "../WeatherImpact";
 import HitterScout from "./HitterScout";
+import ParkView, { type Air } from "./ParkView";
 
 /** Typical game-time air by month at each Big 12 park (pipeline/park_climate.py, served at /data/parks_climate.json). */
 interface ClimMonth { tempF: number; rh: number; hPa: number; windMph: number; rho: number }
@@ -49,6 +50,8 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
   const [time, setTime] = useState("18:30");
   const [wx, setWx] = useState<Weather | null>(null);
   const [wxErr, setWxErr] = useState<string | null>(null);
+  const [src, setSrc] = useState<"forecast" | "typical" | "past">("forecast");
+  const [pastGame, setPastGame] = useState("");
   const clim = useClimate();
   const rows = useMemo(() => (pitcher ? applyFilters(pitcher.pitches, filters) : []), [pitcher, filters]);
   const lines = useMemo(() => arsenalLines(rows), [rows]);
@@ -68,7 +71,7 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
   // Forecast when there is one; otherwise the park's typical air for that month (Big 12 parks only).
   const typical = clim?.parks[park]?.months[month];
   const homeTypical = clim?.parks[HOME_KEY]?.months[month];
-  const air = wx?.airDensity ?? typical?.rho ?? null;
+  const air = src === "typical" ? typical?.rho ?? null : wx?.airDensity ?? (src === "forecast" ? typical?.rho ?? null : null);
   const baseAir = homeTypical?.rho ?? LAB_AIR;
   const baseLabel = homeTypical ? `a typical ${new Date(2026, Number(month) - 1, 1).toLocaleString("en-US", { month: "long" })} game at Kendrick` : "indoors in the lab";
 
@@ -83,6 +86,24 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
     });
   }, [lines, rows, air, baseAir]);
   const fly = air != null ? 400 * (flyBallFt(air) / flyBallFt(baseAir) - 1) : null;
+  const pastOuts = useMemo(() => {
+    const g = new Map<string, { game: string; date: string; utc: string; park: string; opp: string }>();
+    for (const r of pitcher?.pitches ?? []) {
+      if (!r.utc || r.pen || g.has(r.game)) continue;
+      const k = String(r.game).replace(/^\d{8}-/, "").replace(/-\d+$/, "").replace(/-Private$/i, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (PARKS[k]) g.set(r.game, { game: r.game, date: r.date, utc: r.utc, park: k, opp: r.opponent });
+    }
+    return [...g.values()].sort((a, b) => b.date.localeCompare(a.date));
+  }, [pitcher]);
+  const pickPast = (game: string) => {
+    const o = pastOuts.find((x) => x.game === game); if (!o) return;
+    setPastGame(game); setPark(o.park); setDate(o.date);
+    const iso = o.utc.trim().replace(" ", "T"); const ms = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + "Z");
+    if (Number.isFinite(ms)) setTime(new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" }));
+  };
+  const airInfo: Air | null = air == null ? null : src === "typical" || !wx
+    ? { rho: air, windMph: null, windFromDeg: null, label: `typical ${new Date(2026, Number(month) - 1, 1).toLocaleString("en-US", { month: "long" })} air` }
+    : { rho: air, windMph: wx.windMph, windFromDeg: wx.windFromDeg, label: `${src === "past" ? "that game's" : "forecast"} ${Math.round(wx.tempF)}°F, ${Math.round(wx.windMph)} mph ${compass(wx.windFromDeg)}` };
 
   return (
     <div className="layout ars-layout">
@@ -95,6 +116,15 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
         {pitcher && <section className="dfilter-sec"><FilterPanel all={pitcher.pitches} selected={rows.length} filters={filters} onChange={onFilters} /></section>}
         <section>
           <div className="sec-title">Game</div>
+          <div className="segmented gp-src" role="radiogroup" aria-label="Conditions">
+            {([["forecast", "Forecast"], ["typical", "Typical month"], ["past", "Past outing"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={src === k} className={src === k ? "is-on" : ""} onClick={() => setSrc(k)}>{l}</button>)}
+          </div>
+          {src === "past" && <label className="gp-field"><span>His outing</span>
+            <select value={pastGame} onChange={(e) => pickPast(e.target.value)}>
+              <option value="">Pick an outing</option>
+              {pastOuts.map((o) => <option key={o.game} value={o.game}>{o.date} · {o.opp} · {PARKS[o.park].city}</option>)}
+            </select>
+          </label>}
           <label className="gp-field"><span>Park</span>
             <select value={park} onChange={(e) => setPark(e.target.value)}>
               {PARK_LIST.map(([k, p]) => <option key={k} value={k}>{p.name} · {p.city}</option>)}
@@ -127,6 +157,8 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
             <p className="hint">No forecast for that hour ({wxErr ?? "loading"}). Using {PARKS[park]?.name}'s typical game-time air for this month: {Math.round(typical.tempF)}°F, {Math.round(typical.rh)}% humidity, air {sg((typical.rho / baseAir - 1) * 100)}% vs {baseLabel}.</p>
           ) : <p className="hint">{wxErr ? `No forecast for that hour (${wxErr}), and no typical weather on file for this park.` : "Loading the forecast…"}</p>}
         </section>
+
+        <ParkView park={park} air={airInfo} rows={rows} types={lines.map((l) => l.type)} />
 
         {pitcher && air != null && (
           <section className="card">

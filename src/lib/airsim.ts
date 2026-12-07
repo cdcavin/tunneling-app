@@ -70,20 +70,27 @@ export function flyPitch(c: Coeffs, rho0: number, rho: number): PitchAir | null 
 
 /** Fly-ball distance (ft) for a 100 mph, 28°, 2,200 rpm drive in air of density rho, with an optional tailwind (mph, + = out). */
 export function flyBallFt(rho: number, tailwindMph = 0): number {
+  return carryFt(rho, 100, 28, 2200, tailwindMph);
+}
+
+/** Backspin for a fly ball when it isn't measured: about 1,000 rpm on a 10° liner rising to about 2,600 at 40° (Nathan's Statcast fits). */
+export const spinForLa = (la: number) => Math.max(800, Math.min(3000, 1000 + 53 * (la - 10)));
+
+/** Distance (ft) on the ground for a batted ball: exit velo (mph), launch angle (°), backspin (rpm), tailwind along its line (mph, + = carrying it). */
+export function carryFt(rho: number, evMph: number, laDeg: number, spinRpm: number, tailwindMph = 0): number {
   const K = kOf(rho);
-  const v0 = 100 * 1.46667, la = (28 * Math.PI) / 180;
-  let x = 0, y = 3, vx = v0 * Math.cos(la), vy = v0 * Math.sin(la), w = (2200 * 2 * Math.PI) / 60, t = 0;
+  const v0 = evMph * 1.46667, la = (laDeg * Math.PI) / 180;
+  let x = 0, y = 3, vx = v0 * Math.cos(la), vy = v0 * Math.sin(la), w = (spinRpm * 2 * Math.PI) / 60;
   const wind = tailwindMph * 1.46667, dt = 0.001;
   for (let i = 0; i < 20000; i++) {
     const rx = vx - wind, ry = vy, sp = Math.hypot(rx, ry);
     const S = (R * w) / sp;
     const cd = 0.3008 + 0.0292 * S, cl = (1.12 * S) / (0.583 + 2.333 * S);
-    // drag opposes air-relative velocity; backspin lift is perpendicular to it, upward-tilted
     const ax = -K * cd * sp * rx - K * cl * sp * ry;
     const ay = -K * cd * sp * ry + K * cl * sp * rx - G;
     const nx = x + vx * dt, ny = y + vy * dt;
     if (ny <= 0 && vy < 0) return x + (nx - x) * (y / (y - ny));
-    x = nx; y = ny; vx += ax * dt; vy += ay * dt; w *= Math.exp(-dt / 25); t += dt;
+    x = nx; y = ny; vx += ax * dt; vy += ay * dt; w *= Math.exp(-dt / 25);
   }
   return x;
 }
