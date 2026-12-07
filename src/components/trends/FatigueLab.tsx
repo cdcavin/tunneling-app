@@ -21,6 +21,7 @@ function useJson<T>(url: string) {
 }
 const f1 = (v: number | null | undefined, dp = 1) => (v == null || !Number.isFinite(v) ? "—" : v.toFixed(dp));
 const pct = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? "—" : `${(v * 100).toFixed(0)}%`);
+const ord = (v: number) => { const n = Math.round(v), t = n % 100, u = n % 10; return `${n}${t >= 11 && t <= 13 ? "th" : u === 1 ? "st" : u === 2 ? "nd" : u === 3 ? "rd" : "th"}`; };
 const sgn = (v: number, dp = 1) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(dp)}`;
 
 interface Props { gameOuts: Outing[]; rowsBy: Map<string, PitchRow[]>; throws?: string; staff: PitcherSummary[]; pid: string; range: { from: string; to: string } | null }
@@ -131,8 +132,8 @@ function FlagStrip({ shape, deliv, dec, pace, paceMed, ppoMed, d1 }: {
   const chips: { lvl: "red" | "amb" | "ok"; t: string; d: string }[] = [];
   const drv = (x: DriftOuting | null) => { const b = x?.bins.find((y) => y.from === x.onset); return b?.driver ? `${b.driver.type} ${b.driver.label.toLowerCase()} ${sgn(b.driver.d, b.driver.dp)}${b.driver.unit === "°" ? "°" : ` ${b.driver.unit}`}` : ""; };
   const from1 = (x: DriftOuting | null) => x?.onset === 1;
-  chips.push(shape?.onset != null ? { lvl: from1(shape) ? "amb" : "red", t: from1(shape) ? "Shape off his usual from pitch 1" : `Shape drifted from pitch ${shape.onset}`, d: drv(shape) } : { lvl: "ok", t: "Shape held", d: shape?.bins.length ? `most unusual stretch: ${(phi(shape.maxZ) * 100).toFixed(0)}th percentile (line: 97.5th)` : "not enough pitches" });
-  chips.push(deliv?.onset != null ? { lvl: from1(deliv) ? "amb" : "red", t: from1(deliv) ? "Delivery off his usual from pitch 1" : `Delivery drifted from pitch ${deliv.onset}`, d: drv(deliv) } : { lvl: "ok", t: "Delivery held", d: deliv?.bins.length ? `most unusual stretch: ${(phi(deliv.maxZ) * 100).toFixed(0)}th percentile (line: 97.5th)` : "not enough pitches" });
+  chips.push(shape?.onset != null ? { lvl: from1(shape) ? "amb" : "red", t: from1(shape) ? "Shape off his usual from pitch 1" : `Shape drifted from pitch ${shape.onset}`, d: drv(shape) } : { lvl: "ok", t: "Shape held", d: shape?.bins.length ? `most unusual stretch: ${ord(phi(shape.maxZ) * 100)} percentile (line: 97.5th)` : "not enough pitches" });
+  chips.push(deliv?.onset != null ? { lvl: from1(deliv) ? "amb" : "red", t: from1(deliv) ? "Delivery off his usual from pitch 1" : `Delivery drifted from pitch ${deliv.onset}`, d: drv(deliv) } : { lvl: "ok", t: "Delivery held", d: deliv?.bins.length ? `most unusual stretch: ${ord(phi(deliv.maxZ) * 100)} percentile (line: 97.5th)` : "not enough pitches" });
   if (dec) chips.push(dec.at != null ? { lvl: "red", t: `Velo dropped at pitch ${dec.at}`, d: `${f1(dec.before)} → ${f1(dec.after)} mph` } : { lvl: "ok", t: "No velo drop", d: `${f1(dec.before)} → ${f1(dec.after)} mph at its biggest split` });
   if (pace.med != null && paceMed != null) { const d = pace.med - paceMed; chips.push({ lvl: d > 3 ? "red" : d > 1.5 ? "amb" : "ok", t: `Pace ${f1(pace.med)} s`, d: `${sgn(d)} s vs his median${d1?.pace ? ` · D1 ${f1(d1.pace.med)} s` : ""}` }); }
   if (pace.e.ppo != null && ppoMed != null) { const d = pace.e.ppo - ppoMed; chips.push({ lvl: d > 1 ? "red" : d > 0.5 ? "amb" : "ok", t: `${f1(pace.e.ppo)} pitches/out`, d: `${sgn(d)} vs his median${d1?.ppo ? ` · D1 ${f1(d1.ppo.med)}` : ""}` }); }
