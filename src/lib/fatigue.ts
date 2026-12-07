@@ -161,7 +161,7 @@ export function declineOnset(rs: PitchRow[], fb: string): Decline | null {
 // ---------- pace ----------
 
 export interface State { on: boolean; set: "W" | "S" | null }
-export type StateMap = Record<string, [number, number, number, "W" | "S" | null, number | null] | 0>;
+export type StateMap = Record<string, [number, number, number, "W" | "S" | null, number | null, ...unknown[]] | 0>;
 export interface PacePt { pc: number; s: number; on: boolean | null; set: "W" | "S" | null }
 /** Seconds since the previous pitch in the same PA; first pitch of each PA and gaps over 60 s left out. */
 export function paceOf(rs: PitchRow[], st?: StateMap): PacePt[] {

@@ -323,6 +323,12 @@ export default {
       return r2 ?? json({ error: "No D1 count averages built yet." }, 404);
     }
 
+    const chkM = pathname.match(/^\/data\/checks\/([a-z_]{1,40})\.json$/);
+    if (chkM) {
+      const r2 = await fromR2(`checks/${chkM[1]}.json.gz`);
+      return r2 ?? json({ error: "Not run yet." }, 404);
+    }
+
     if (pathname === "/data/awre_state.json") {
       const r2 = await fromR2("awre_state.json.gz");
       return r2 ?? json({ error: "No runner data built yet." }, 404);
