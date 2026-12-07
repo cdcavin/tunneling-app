@@ -8,7 +8,7 @@ import { loadWvu } from "../../lib/wvuStaff";
 import FatigueChecks from "./FatigueChecks";
 import type { Pitcher, PitcherSummary } from "../../lib/types";
 import {
-  BIN, FEATS, FRESH, Z975, declineOnset, driftOuting, efficiency, mean, phi, median, missesOf, paceOf, primaryFb, quant,
+  BIN, FEATS, FRESH, Z975, declineOnset, driftOuting, efficiency, freshScores, mean, phi, median, missesOf, paceOf, primaryFb, quant,
   type DriftKind, type DriftOuting, type Miss, type StateMap,
 } from "../../lib/fatigue";
 
@@ -52,8 +52,14 @@ export default function FatigueLab({ gameOuts, rowsBy, staff, pid, range }: Prop
   const team = useStaffPace(staff, range, st);
 
   const rows = cur ? rowsBy.get(cur.game) ?? [] : [];
-  const shape = useMemo(() => (cur ? driftOuting(rows, allRows, "shape", ref) : null), [cur, rows, allRows, ref]);
-  const deliv = useMemo(() => (cur ? driftOuting(rows, allRows, "delivery", ref) : null), [cur, rows, allRows, ref]);
+  const nullOf = useMemo(() => {
+    const m = {} as Record<"shape" | "delivery", number[][]>;
+    for (const k of ["shape", "delivery"] as const) m[k] = freshScores(allRows, k, ref);
+    return m;
+  }, [allRows, ref]);
+  const nullOthers = (k: "shape" | "delivery") => nullOf[k].filter((_, i) => allRows[i] !== rows).flat();
+  const shape = useMemo(() => (cur ? driftOuting(rows, allRows, "shape", ref, nullOthers("shape")) : null), [cur, rows, allRows, ref, nullOf]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const deliv = useMemo(() => (cur ? driftOuting(rows, allRows, "delivery", ref, nullOthers("delivery")) : null), [cur, rows, allRows, ref, nullOf]);   // eslint-disable-line react-hooks/exhaustive-deps
   const fb = useMemo(() => primaryFb(rows) ?? primaryFb(allRows.flat()), [rows, allRows]);
   const dec = useMemo(() => (cur && fb ? declineOnset(rows, fb) : null), [cur, rows, fb]);
   const per = useMemo(() => outs.map((o, i) => {
@@ -61,7 +67,8 @@ export default function FatigueLab({ gameOuts, rowsBy, staff, pid, range }: Prop
     const ps = pace.map((p) => p.s), med = ps.length >= 5 ? median(ps) : null;
     return { o, pace, ps, med, e, spo: med != null && e.ppo != null ? med * e.ppo : null };
   }), [outs, allRows, st]);
-  const onsets = useMemo(() => outs.map((o, i) => ({ o, shape: driftOuting(allRows[i], allRows, "shape", "usual").onset, deliv: driftOuting(allRows[i], allRows, "delivery", "usual").onset, velo: (() => { const f = primaryFb(allRows[i]); return f ? declineOnset(allRows[i], f)?.at ?? null : null; })() })), [outs, allRows, fb]);
+  const nullU = useMemo(() => ({ shape: freshScores(allRows, "shape", "usual"), delivery: freshScores(allRows, "delivery", "usual") }), [allRows]);
+  const onsets = useMemo(() => outs.map((o, i) => ({ o, shape: driftOuting(allRows[i], allRows, "shape", "usual", nullU.shape.filter((_, j) => j !== i).flat()).onset, deliv: driftOuting(allRows[i], allRows, "delivery", "usual", nullU.delivery.filter((_, j) => j !== i).flat()).onset, velo: (() => { const f = primaryFb(allRows[i]); return f ? declineOnset(allRows[i], f)?.at ?? null : null; })() })), [outs, allRows, fb]);
 
   if (!cur) return <section className="card tr-sec"><div className="sec-title">Fatigue</div><p className="hint">No game outings with 10+ pitches in this range.</p></section>;
   const ci = outs.indexOf(cur), pc = per[ci];
@@ -165,7 +172,7 @@ function DriftCard({ title, sub, d, kind, n }: { title: string; sub: string; d: 
             </tr>)))}</tbody>
         </table>
       </div>
-      <p className="hint">Top: how unusual each stretch is overall, as a percentile of his fresh stretches (all pitch types at once, allowing for how much {kind === "shape" ? "IVB, HB and spin axis" : "velo, release, extension and spin"} normally move together and from one outing to the next). Table: the actual change from fresh for each pitch, in its own units; amber = notable for that stat, red = big. Drifting = two stretches in a row past the 97.5th percentile. Past it from pitch 1 means the day started off his usual; switch to "vs today's first 25" to read fatigue alone.</p>
+      <p className="hint">Top: how unusual each stretch is overall, as a percentile of his fresh stretches (pitches 1–30 of every other outing in this range, read the same way) (all pitch types at once, allowing for how much {kind === "shape" ? "IVB, HB and spin axis" : "velo, release, extension and spin"} normally move together and from one outing to the next). Table: the actual change from fresh for each pitch, in its own units; amber = notable for that stat, red = big. Drifting = two stretches in a row past the 97.5th percentile. Past it from pitch 1 means the day started off his usual; switch to "vs today's first 25" to read fatigue alone.</p>
     </section>
   );
 }

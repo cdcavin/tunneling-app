@@ -1587,3 +1587,6 @@ td.pos { color: #66bb6a; } td.neg { color: #ef5350; }
 .fz-key-col { flex-direction: column; gap: 6px; margin-bottom: 10px; }
 .fz-checks tr.ok td:first-child { border-left: 3px solid #66bb6a; } .fz-checks tr.bad td:first-child { border-left: 3px solid #ef5350; } .fz-checks tr.dim td:first-child { border-left: 3px solid var(--line); }
 .fz-checks td { white-space: normal; }
+.gp-bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
+.gp-bar .gp-field { margin: 0; min-width: 160px; }
+.gp-bar .gp-src { margin: 0; }

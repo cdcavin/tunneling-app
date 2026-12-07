@@ -3,7 +3,7 @@ import type { Pitcher, PitcherSummary, PitchRow } from "../../lib/types";
 import type { Pin } from "../../lib/trends";
 import { WVU_CODES } from "../../lib/pairs";
 import { loadWvu } from "../../lib/wvuStaff";
-import { Z975, driftOuting, inOrder, median, type StateMap } from "../../lib/fatigue";
+import { Z975, driftOuting, freshScores, inOrder, median, type StateMap } from "../../lib/fatigue";
 
 /**
  * Cross-checks for the Fatigue tab, run on every WVU pitcher:
@@ -35,7 +35,9 @@ export default function FatigueChecks({ staff, st }: { staff: PitcherSummary[]; 
     const pinRows: { who: string; date: string; kind: string; hit: boolean }[] = [];
     for (const p of all) {
       const gs = games(p);
-      const reads = gs.map((rs) => ({ rs, shape: driftOuting(rs, gs, "shape", "usual"), delivery: driftOuting(rs, gs, "delivery", "usual") }));
+      // Leave-one-out: each outing is judged against the fresh stretches of his other outings only.
+      const nS = freshScores(gs, "shape", "usual"), nD = freshScores(gs, "delivery", "usual");
+      const reads = gs.map((rs, j) => ({ rs, shape: driftOuting(rs, gs, "shape", "usual", nS.filter((_, i) => i !== j).flat()), delivery: driftOuting(rs, gs, "delivery", "usual", nD.filter((_, i) => i !== j).flat()) }));
       for (const r of reads) for (const k of ["shape", "delivery"] as const) r[k].bins.forEach((b, i) => {
         drift[k].allN++; if (b.z > Z975) drift[k].all++;
         if (i < 2) { drift[k].earlyN++; if (b.z > Z975) drift[k].early++; }

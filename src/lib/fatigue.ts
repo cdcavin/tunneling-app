@@ -69,7 +69,7 @@ export function chiZ(x: number, df: number) { if (df <= 0) return 0; const a = 2
 export const Z975 = 1.96;
 
 export interface DriftPart { type: string; n: number; d: number[]; z: number[] }
-export interface DriftBin { b: number; from: number; to: number; z: number; n: number; driver: { key: string; label: string; unit: string; dp: number; d: number; type: string } | null; parts: DriftPart[] }
+export interface DriftBin { zRaw?: number; b: number; from: number; to: number; z: number; n: number; driver: { key: string; label: string; unit: string; dp: number; d: number; type: string } | null; parts: DriftPart[] }
 export interface DriftOuting { bins: DriftBin[]; onset: number | null; maxZ: number; types: string[] }
 
 interface Base { c: number[]; S: number[][]; Si: number[][]; sd: number[]; n: number; B: number[][] }
@@ -94,7 +94,7 @@ export function freshBase(outRows: PitchRow[][], t: string, kind: DriftKind, ski
 }
 
 /** One outing read in stretches of BIN pitches: how far each stretch's average sits from fresh, over all his pitch types. */
-export function driftOuting(rs: PitchRow[], all: PitchRow[][], kind: DriftKind, ref: "usual" | "today"): DriftOuting {
+export function driftOuting(rs: PitchRow[], all: PitchRow[][], kind: DriftKind, ref: "usual" | "today", nullScores?: number[]): DriftOuting {
   const fs = FEATS[kind], seq = inOrder(rs);
   const types = [...new Set(seq.map((r) => r.type))];
   const bases = new Map<string, Base>();
@@ -126,10 +126,43 @@ export function driftOuting(rs: PitchRow[], all: PitchRow[][], kind: DriftKind, 
     }
     if (df) bins.push({ b, from: b * BIN + 1, to: Math.min(seq.length, (b + 1) * BIN), z: chiZ(D, df), n, driver: best, parts });
   }
+  if (nullScores && nullScores.length >= MIN_NULL) for (const b of bins) { b.zRaw = b.z; b.z = calibrate(b.z, nullScores); }
   let onset: number | null = null;
   for (let i = 0; i + 1 < bins.length; i++) if (bins[i].z > Z975 && bins[i + 1].z > Z975) { onset = bins[i].from; break; }
   if (onset == null && bins.length && bins[bins.length - 1].z > Z975 && bins.length >= 2) onset = bins[bins.length - 1].from;
   return { bins, onset, maxZ: bins.reduce((a, x) => Math.max(a, x.z), -Infinity), types: [...bases.keys()] };
+}
+
+// ---------- calibration against his own fresh stretches ----------
+
+/**
+ * The raw score assumes his numbers are normally distributed and that his usual is a fixed target; real outings have
+ * heavier tails (tagging slips, starts vs relief, a season of development). So each stretch is placed against his own
+ * fresh stretches instead: the first two stretches (pitches 1–30) of every other outing, read the same way. A stretch
+ * past 97.5% of those is past 97.5% of his real fresh stretches, whatever the shape of the distribution.
+ */
+export const MIN_NULL = 20;
+export function freshScores(all: PitchRow[][], kind: DriftKind, ref: "usual" | "today"): number[][] {
+  return all.map((rs) => driftOuting(rs, all, kind, ref).bins.slice(0, 2).map((b) => b.z));
+}
+/** Normal quantile (Acklam's approximation). */
+export function phiInv(p: number) {
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  const q = Math.min(Math.max(p, 1e-6), 1 - 1e-6), pl = 0.02425;
+  if (q < pl) { const r = Math.sqrt(-2 * Math.log(q)); return (((((c[0] * r + c[1]) * r + c[2]) * r + c[3]) * r + c[4]) * r + c[5]) / ((((d[0] * r + d[1]) * r + d[2]) * r + d[3]) * r + 1); }
+  if (q > 1 - pl) { const r = Math.sqrt(-2 * Math.log(1 - q)); return -(((((c[0] * r + c[1]) * r + c[2]) * r + c[3]) * r + c[4]) * r + c[5]) / ((((d[0] * r + d[1]) * r + d[2]) * r + d[3]) * r + 1); }
+  const r = q - 0.5, t = r * r;
+  return (((((a[0] * t + a[1]) * t + a[2]) * t + a[3]) * t + a[4]) * t + a[5]) * r / (((((b[0] * t + b[1]) * t + b[2]) * t + b[3]) * t + b[4]) * t + 1);
+}
+/** A raw score as its percentile among his fresh stretches, on the z scale (97.5% = 1.96). Past the largest fresh score, the tail is stretched by the raw distance beyond it. */
+export function calibrate(z: number, null_: number[]): number {
+  const s = null_.slice().sort((a, b) => a - b), n = s.length;
+  const below = s.filter((x) => x < z).length;
+  if (below === n) return phiInv(n / (n + 1)) + Math.max(0, z - s[n - 1]) * 0.5;
+  return phiInv((below + 0.5) / (n + 1));
 }
 
 // ---------- decline onset (changepoint on fastball velo) ----------

@@ -12,6 +12,7 @@ import type { IndexFile, Pitcher } from "../../lib/types";
 import WeatherImpact from "../WeatherImpact";
 import HitterScout from "./HitterScout";
 import ParkView, { type Air } from "./ParkView";
+import { DIMS } from "../../lib/parkDims";
 
 /** Typical game-time air by month at each Big 12 park (pipeline/park_climate.py, served at /data/parks_climate.json). */
 interface ClimMonth { tempF: number; rh: number; hPa: number; windMph: number; rho: number }
@@ -105,17 +106,8 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
     ? { rho: air, windMph: null, windFromDeg: null, label: `typical ${new Date(2026, Number(month) - 1, 1).toLocaleString("en-US", { month: "long" })} air` }
     : { rho: air, windMph: wx.windMph, windFromDeg: wx.windFromDeg, label: `${src === "past" ? "that game's" : "forecast"} ${Math.round(wx.tempF)}°F, ${Math.round(wx.windMph)} mph ${compass(wx.windFromDeg)}` };
 
-  return (
-    <div className="layout ars-layout">
-      <aside className="panel left" aria-label="Pitcher">
-        <section>
-          <div className="sec-title">Pitcher</div>
-          <PitcherFinder pitchers={data.pitchers} value={pitcherId} onChange={onPitcher} />
-          {loading && <p className="hint">Loading pitches…</p>}
-        </section>
-        {pitcher && <section className="dfilter-sec"><FilterPanel all={pitcher.pitches} selected={rows.length} filters={filters} onChange={onFilters} /></section>}
-        <section>
-          <div className="sec-title">Game</div>
+  const gameControls = (
+    <>
           <div className="segmented gp-src" role="radiogroup" aria-label="Conditions">
             {([["forecast", "Forecast"], ["typical", "Typical month"], ["past", "Past outing"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={src === k} className={src === k ? "is-on" : ""} onClick={() => setSrc(k)}>{l}</button>)}
           </div>
@@ -127,11 +119,27 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
           </label>}
           <label className="gp-field"><span>Park</span>
             <select value={park} onChange={(e) => setPark(e.target.value)}>
-              {PARK_LIST.map(([k, p]) => <option key={k} value={k}>{p.name} · {p.city}</option>)}
+              <optgroup label="2027 schedule + Big 12">{PARK_LIST.filter(([k]) => DIMS[k]).map(([k, p]) => <option key={k} value={k}>{p.name} · {p.city}</option>)}</optgroup>
+              <optgroup label="Other parks (weather only)">{PARK_LIST.filter(([k]) => !DIMS[k]).map(([k, p]) => <option key={k} value={k}>{p.name} · {p.city}</option>)}</optgroup>
             </select>
           </label>
           <label className="gp-field"><span>Date</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
           <label className="gp-field"><span>First pitch (Eastern)</span><input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+    </>
+  );
+
+  return (
+    <div className="layout ars-layout">
+      <aside className="panel left" aria-label="Pitcher">
+        <section>
+          <div className="sec-title">Pitcher</div>
+          <PitcherFinder pitchers={data.pitchers} value={pitcherId} onChange={onPitcher} />
+          {loading && <p className="hint">Loading pitches…</p>}
+        </section>
+        {pitcher && <section className="dfilter-sec"><FilterPanel all={pitcher.pitches} selected={rows.length} filters={filters} onChange={onFilters} /></section>}
+        <section>
+          <div className="sec-title">Game</div>
+          {gameControls}
           <p className="hint">Forecasts go about 2 weeks out. Further out, Big 12 parks use their typical weather for that month.</p>
         </section>
       </aside>
@@ -142,6 +150,7 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
         </div>
         {view === "hitters" && <HitterScout />}
         {view === "weather" && <>
+        <section className="card gp-bar">{gameControls}</section>
         <section className="card gp-wx">
           <div className="sec-title">Weather &amp; park <span className="ars-sub">{PARKS[park]?.name}, {PARKS[park]?.city}{PARKS[park]?.roof && " · retractable roof (assumes open)"}</span></div>
           {wx ? (
