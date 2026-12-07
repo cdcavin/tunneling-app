@@ -129,7 +129,7 @@ export function line(rs: HRow[]): Line {
 /** Today's roster from the school's athletics site (pipeline/rosters.py), each player matched to Trackman hitter rows. */
 export interface RosterPlayer { name: string; pos?: string | null; bt?: string | null; cls?: string | null; transfer?: boolean; ambiguous?: string[];
   /** Profile bits from the roster card, when the page has them. */
-  num?: string | null; ht?: string | null; wt?: string | null; home?: string | null; prev?: string | null; photo?: string | null;
+  num?: string | null; ht?: string | null; wt?: string | null; home?: string | null; prev?: string | null; hs?: string | null; photo?: string | null;
   data?: { team: string; bi?: string; trackman: string; n: number; last: string } }
 export interface Roster { team: string; url: string; season: string; players: RosterPlayer[] }
 const rosterCache = new Map<string, Promise<Roster | null>>();
