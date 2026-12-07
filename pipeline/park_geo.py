@@ -44,20 +44,30 @@ def bearing(dx, dy):
 
 
 def by_lines(p):
-    """Home = corner where two long straight edges meet near 90 degrees."""
-    n, best = len(p), None
-    c = centroid(p)
-    for i in range(n):
-        a, h, b = p[i - 1], p[i], p[(i + 1) % n]
-        la, lb = math.dist(a, h), math.dist(h, b)
-        if la < 70 or lb < 70: continue
-        u = ((a[0] - h[0]) / la, (a[1] - h[1]) / la); v = ((b[0] - h[0]) / lb, (b[1] - h[1]) / lb)
-        ang = math.degrees(math.acos(max(-1, min(1, u[0] * v[0] + u[1] * v[1]))))
-        if not 75 <= ang <= 105: continue
-        bis = (u[0] + v[0], u[1] + v[1])
-        if bis[0] * (c[0] - h[0]) + bis[1] * (c[1] - h[1]) < 0: continue
-        score = la + lb
-        if not best or score > best[0]: best = (score, bearing(*bis), ang, la, lb)
+    """Foul lines = two long straight edges at ~90 degrees; home = where their lines meet; bearing = halfway between, into the field."""
+    n, c = len(p), centroid(p)
+    edges = sorted(((math.dist(p[i - 1], p[i]), p[i - 1], p[i]) for i in range(n)), key=lambda e: -e[0])[:8]
+    best = None
+    for i in range(len(edges)):
+        for j in range(i + 1, len(edges)):
+            (la, a0, a1), (lb, b0, b1) = edges[i], edges[j]
+            if la < 50 or lb < 50: continue
+            u = ((a1[0] - a0[0]) / la, (a1[1] - a0[1]) / la); v = ((b1[0] - b0[0]) / lb, (b1[1] - b0[1]) / lb)
+            cr = u[0] * v[1] - u[1] * v[0]
+            if abs(cr) < 0.97: continue                       # not within ~14 degrees of perpendicular
+            t = ((b0[0] - a0[0]) * v[1] - (b0[1] - a0[1]) * v[0]) / cr
+            h = (a0[0] + t * u[0], a0[1] + t * u[1])
+            # each line points away from home toward its far end
+            da = a1 if math.dist(a1, h) > math.dist(a0, h) else a0
+            db = b1 if math.dist(b1, h) > math.dist(b0, h) else b0
+            ua = ((da[0] - h[0]), (da[1] - h[1])); ub = ((db[0] - h[0]), (db[1] - h[1]))
+            na, nb = math.hypot(*ua), math.hypot(*ub)
+            if na < 60 or nb < 60 or na > 160 or nb > 160: continue   # foul poles sit 90-125 m from home
+            bis = (ua[0] / na + ub[0] / nb, ua[1] / na + ub[1] / nb)
+            if bis[0] * (c[0] - h[0]) + bis[1] * (c[1] - h[1]) < 0: continue
+            ang = math.degrees(math.acos(max(-1, min(1, (ua[0] * ub[0] + ua[1] * ub[1]) / (na * nb)))))
+            score = la + lb
+            if not best or score > best[0]: best = (score, bearing(*bis), ang, na, nb)
     return best
 
 
@@ -69,17 +79,24 @@ def by_diamond(small, big):
 
 def run():
     for key, (lat, lon) in PARKS.items():
-        q = f"""[out:json][timeout:60];(way(around:450,{lat},{lon})["leisure"="pitch"]["sport"~"baseball"];relation(around:450,{lat},{lon})["leisure"="pitch"]["sport"~"baseball"];way(around:450,{lat},{lon})["leisure"="stadium"];);out geom;"""
+        dlat, dlon = 0.004, 0.004 / math.cos(math.radians(lat))
         js, why = None, []
-        for url in OVERPASS:
+        for k in range(3):
             try:
-                r = requests.post(url, data={"data": q}, timeout=40, headers={"User-Agent": "wvu-tunneling-app/1.0 (park orientation)"})
+                r = requests.get(f"https://api.openstreetmap.org/api/0.6/map.json?bbox={lon - dlon},{lat - dlat},{lon + dlon},{lat + dlat}",
+                                 timeout=60, headers={"User-Agent": "wvu-tunneling-app/1.0 (park orientation)"})
                 if r.ok: js = r.json(); break
-                why.append(f"{url.split('/')[2]} HTTP {r.status_code}")
+                why.append(f"HTTP {r.status_code}")
             except Exception as e:
-                why.append(f"{url.split('/')[2]} {type(e).__name__}")
+                why.append(type(e).__name__)
             time.sleep(3)
         if js is None: print(f"{key:20s} query failed: {why}", flush=True); continue
+        nodes = {e["id"]: (e["lat"], e["lon"]) for e in js.get("elements", []) if e["type"] == "node"}
+        for e in js.get("elements", []):
+            if e["type"] == "way" and all(n in nodes for n in e.get("nodes", [])):
+                e["geometry"] = [{"lat": nodes[n][0], "lon": nodes[n][1]} for n in e["nodes"]]
+            else:
+                e["geometry"] = None
         polys = []
         for e in js.get("elements", []):
             g = e.get("geometry")
@@ -88,7 +105,8 @@ def run():
             if len(pts) > 3 and pts[0] == pts[-1]: pts = pts[:-1]
             if len(pts) < 3: continue
             polys.append((area(pts), pts, e.get("tags", {})))
-        bb = [x for x in polys if "baseball" in x[2].get("sport", "")]
+        bb = [x for x in polys if "baseball" in x[2].get("sport", "") and x[2].get("leisure") in ("pitch", "stadium", None)]
+        if not bb: bb = [x for x in polys if x[2].get("leisure") == "stadium" or x[2].get("sport") == "baseball"]
         out = []
         for ar, pts, tg in sorted(bb, key=lambda x: -x[0]):
             r = by_lines(pts)
@@ -98,5 +116,6 @@ def run():
         if big and small:
             b = max(big, key=lambda x: x[0]); s = min(small, key=lambda x: math.dist(centroid(x[1]), centroid(b[1])))
             out.append(("diamond", round(by_diamond(s[1], b[1])), f"field {b[0]:.0f} m², infield {s[0]:.0f} m²"))
-        print(f"{key:20s} {len(bb)} baseball outlines · " + (" | ".join(f"{m} {d}° ({why})" for m, d, why in out) if out else "no bearing found"), flush=True)
+        shapes = ", ".join(f"{len(p_)}pts/{a_:.0f}m²" for a_, p_, _ in sorted(bb, key=lambda x: -x[0])[:3])
+        print(f"{key:20s} {len(bb)} baseball outlines [{shapes}] · " + (" | ".join(f"{m} {d}° ({why})" for m, d, why in out) if out else "no bearing found"), flush=True)
         time.sleep(2)
