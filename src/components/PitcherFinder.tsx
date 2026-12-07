@@ -146,7 +146,7 @@ function Profile({ p, onOpen }: { p: PitcherSummary; onOpen: () => void }) {
         <span className="pf-line">{line1}</span>
         {size && <span className="fc-meta">{size}</span>}
         {r?.home && <span className="fc-meta pf-home">{r.home}</span>}
-        {(r?.prev || r?.hs) && <span className="fc-meta pf-home">Previous school: {r?.prev ?? r?.hs}</span>}
+        {(r?.prev || r?.hs) && <span className="fc-meta pf-home">Previous school: {(r?.prev ?? r?.hs ?? "").replace(/^\s*((previous|last|former|high)\s+school|hs)\s*:?\s*/i, "")}</span>}
         <span className="pf-team">{isWvu ? "West Virginia" : teamLabel(p.team ?? "")}{p.conf ? ` · ${p.conf}` : ""}</span>
         <span className="fc-meta" title={seasonsOf(p).join(", ")}>{p.n.toLocaleString()} pitches{p.games ? ` · ${p.games} games` : ""}</span>
       </span>

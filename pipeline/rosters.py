@@ -130,7 +130,7 @@ def details(box, card_text):
     for el in box.find_all(attrs={"data-test-id": True}):
         t = el.get("data-test-id", "").lower(); txt = " ".join(el.get_text(" ", strip=True).split())
         if not txt or len(txt) > 80: continue
-        txt = re.sub(r"^(Hometown|High School|Previous School|Last School|Former School)\s*", "", txt, flags=re.I)
+        txt = re.sub(r"^(Hometown|High School|Previous School|Last School|Former School)\s*:?\s*", "", txt, flags=re.I)
         if "hometown" in t and "home" not in d: d["home"] = txt
         elif ("previous" in t or "last-school" in t) and "prev" not in d: d["prev"] = txt          # a college he transferred from
         elif ("highschool" in t or "high-school" in t) and "hs" not in d: d["hs"] = txt
