@@ -224,26 +224,26 @@ function Scatter({ title, sub, t, types, base, now, flag, flagText, others, pt, 
   const k = (S - 2 * P) / (x1 - x0);
   const col = pitchColor(t), hot = flag ? "#ffb300" : col;
   const oldC = shade(col, -0.2), newC = shade(col, 0.6);
-  const dx = mN.x - mB.x, dy = mN.y - mB.y, far = Math.hypot(dx * k, dy * k) > 6;
+  const dx = mN.x - mB.x, dy = mN.y - mB.y, far = Math.hypot(dx * k, dy * k) > 8;
   const sg = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(dp)}${unit}`;
   const id = `sp-ah-${title.replace(/\W/g, "")}-${t.replace(/\W/g, "")}`;
   return (
     <figure className="chart sp-fig">
       <div className="sp-t"><b>{title}</b><span className="ars-sub">{sub}</span>{flag && <span className="sn-pill p-amb">{flagText}</span>}</div>
       <svg viewBox={`0 0 ${S} ${S + 14}`} role="img" aria-label={`${title}: ${t}, his normal vs this outing`}>
-        <defs><marker id={id} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill={hot} /></marker></defs>
+        <defs><marker id={id} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill={hot} /></marker></defs>
         <rect className="sp-bg" x={P} y={P} width={S - 2 * P} height={S - 2 * P} />
         {ticks.map((v, j) => <g key={`x${j}`}><line className={Math.abs(v) < 1e-9 ? "sp-axis-l" : "sp-grid-l"} x1={X(v)} x2={X(v)} y1={P} y2={S - P} /><text className="sp-tick" x={X(v)} y={S - P + 11} textAnchor="middle">{lab(v)}</text></g>)}
         {yt.map((v, j) => <g key={`y${j}`}><line className={Math.abs(v) < 1e-9 ? "sp-axis-l" : "sp-grid-l"} x1={P} x2={S - P} y1={Y(v)} y2={Y(v)} /><text className="sp-tick" x={P - 3} y={Y(v) + 3} textAnchor="end">{lab(v)}</text></g>)}
         <text className="mvmt-side" x={P} y={S + 10}>{xl[0]}</text>
         <text className="mvmt-side" x={S - P} y={S + 10} textAnchor="end">{xl[1]}</text>
         <text className="mvmt-side" x={P + 2} y={P - 8}>{yl} ▲</text>
-        {oth.filter((x) => inb(x.p)).map((x, j) => <circle key={`o${j}`} cx={X(x.p.x)} cy={Y(x.p.y)} r={2} fill={pitchColor(x.r.type)} opacity={0.35} />)}
-        {bT.filter(inb).map((p, j) => <circle key={`b${j}`} cx={X(p.x)} cy={Y(p.y)} r={2.6} fill={oldC} opacity={0.75} />)}
-        {nT.filter(inb).map((p, j) => <circle key={`n${j}`} cx={X(p.x)} cy={Y(p.y)} r={2.8} fill={newC} stroke="#0b1424" strokeWidth={0.6} />)}
-        <circle cx={X(mB.x)} cy={Y(mB.y)} r={5} fill={oldC} stroke="#ffffff" strokeWidth={1.4} />
-        {far && <line x1={X(mB.x)} y1={Y(mB.y)} x2={X(mN.x)} y2={Y(mN.y)} stroke={hot} strokeWidth={2.2} markerEnd={`url(#${id})`} />}
-        <circle cx={X(mN.x)} cy={Y(mN.y)} r={5} fill={newC} stroke="#ffffff" strokeWidth={1.4} />
+        {oth.filter((x) => inb(x.p)).map((x, j) => <circle key={`o${j}`} cx={X(x.p.x)} cy={Y(x.p.y)} r={1.5} fill={pitchColor(x.r.type)} opacity={0.3} />)}
+        {bT.filter(inb).map((p, j) => <circle key={`b${j}`} cx={X(p.x)} cy={Y(p.y)} r={1.7} fill={oldC} opacity={0.7} />)}
+        {nT.filter(inb).map((p, j) => <circle key={`n${j}`} cx={X(p.x)} cy={Y(p.y)} r={1.9} fill={newC} />)}
+        <circle cx={X(mB.x)} cy={Y(mB.y)} r={3.2} fill={oldC} stroke="#ffffff" strokeWidth={0.9} />
+        {far && <line x1={X(mB.x)} y1={Y(mB.y)} x2={X(mN.x)} y2={Y(mN.y)} stroke={hot} strokeWidth={1.2} markerEnd={`url(#${id})`} />}
+        <circle cx={X(mN.x)} cy={Y(mN.y)} r={3.2} fill={newC} stroke="#ffffff" strokeWidth={0.9} />
       </svg>
       <div className="sp-key"><span><i style={{ background: oldC }} />Before (his normal)</span><span><i style={{ background: newC }} />Now</span></div>
       <p className="sp-cap">Normal {mB.x.toFixed(dp)}{unit} {xName}, {mB.y.toFixed(dp)}{unit} {yName} → now {mN.x.toFixed(dp)}{unit}, {mN.y.toFixed(dp)}{unit} · <b>{sg(dy)} {yName}, {sg(dx)} {xName}</b></p>
