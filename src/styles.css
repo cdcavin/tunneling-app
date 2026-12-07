@@ -1532,3 +1532,28 @@ button.primary.wide { width: 100%; }
 .ba-caveat { margin: 8px 0 0; padding: 6px 10px; border-left: 3px solid #ffb300; background: rgba(255,179,0,.08); color: var(--ink); font-size: 12.5px; }
 .sp-key { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin: 2px 0 4px; }
 .sp-key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+
+/* Fatigue lab */
+.fz-pick { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 6px 0 10px; }
+.fz-pick label { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--muted); }
+.fz-pick select { min-width: 260px; }
+.fz-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.fz-chip { display: grid; gap: 2px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line); border-left: 4px solid #66bb6a; background: var(--raised); }
+.fz-chip b { font: 600 13.5px/1.2 var(--font-cond); color: var(--ink); }
+.fz-chip span { font-size: 11.5px; color: var(--muted); }
+.fz-chip.red { border-left-color: #ef5350; } .fz-chip.amb { border-left-color: #ffb300; }
+.fz-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; }
+.fz-grid2b { display: grid; grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .fz-grid2b { grid-template-columns: 1fr; } }
+.fz-hot { fill: rgba(239, 83, 80, 0.07); }
+.fz-line97 { stroke: #ef5350; stroke-dasharray: 5 4; stroke-width: 1.2; }
+.fz-onset { stroke: #ef5350; stroke-width: 1.4; }
+.fz-mid { stroke: rgba(255,255,255,.4); stroke-dasharray: 4 4; }
+.fz-q { font: 600 11px var(--font-cond); fill: rgba(255,255,255,.35); text-transform: uppercase; letter-spacing: .06em; }
+.fz-t td, .fz-t th { padding: 4px 8px; font-size: 12px; }
+.fz-t tr.is-on td { background: rgba(234,170,0,.12); }
+.fz-read { min-height: 1.4em; }
+.fz-spo .sn-tile { margin-bottom: 8px; }
+.fz-verdict { margin: 8px 0 0; padding: 6px 10px; border-radius: 4px; font-size: 13px; background: var(--raised); }
+.fz-verdict.bad { border-left: 3px solid #ef5350; } .fz-verdict.ok { border-left: 3px solid #66bb6a; } .fz-verdict.dim { border-left: 3px solid var(--line); color: var(--muted); }
+.sn-tile small { display: block; font-size: 10.5px; margin-top: 2px; }
