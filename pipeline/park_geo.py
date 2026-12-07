@@ -70,15 +70,16 @@ def by_diamond(small, big):
 def run():
     for key, (lat, lon) in PARKS.items():
         q = f"""[out:json][timeout:60];(way(around:450,{lat},{lon})["leisure"="pitch"]["sport"~"baseball"];relation(around:450,{lat},{lon})["leisure"="pitch"]["sport"~"baseball"];way(around:450,{lat},{lon})["leisure"="stadium"];);out geom;"""
-        js = None
-        for url in OVERPASS * 2:
+        js, why = None, []
+        for url in OVERPASS:
             try:
-                r = requests.post(url, data={"data": q}, timeout=90)
+                r = requests.post(url, data={"data": q}, timeout=40, headers={"User-Agent": "wvu-tunneling-app/1.0 (park orientation)"})
                 if r.ok: js = r.json(); break
-            except Exception:
-                pass
-            time.sleep(5)
-        if js is None: print(f"{key:20s} query failed"); continue
+                why.append(f"{url.split('/')[2]} HTTP {r.status_code}")
+            except Exception as e:
+                why.append(f"{url.split('/')[2]} {type(e).__name__}")
+            time.sleep(3)
+        if js is None: print(f"{key:20s} query failed: {why}", flush=True); continue
         polys = []
         for e in js.get("elements", []):
             g = e.get("geometry")
@@ -97,5 +98,5 @@ def run():
         if big and small:
             b = max(big, key=lambda x: x[0]); s = min(small, key=lambda x: math.dist(centroid(x[1]), centroid(b[1])))
             out.append(("diamond", round(by_diamond(s[1], b[1])), f"field {b[0]:.0f} m², infield {s[0]:.0f} m²"))
-        print(f"{key:20s} {len(bb)} baseball outlines · " + (" | ".join(f"{m} {d}° ({why})" for m, d, why in out) if out else "no bearing found"))
+        print(f"{key:20s} {len(bb)} baseball outlines · " + (" | ".join(f"{m} {d}° ({why})" for m, d, why in out) if out else "no bearing found"), flush=True)
         time.sleep(2)
