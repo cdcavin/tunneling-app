@@ -128,6 +128,8 @@ export function line(rs: HRow[]): Line {
 
 /** Today's roster from the school's athletics site (pipeline/rosters.py), each player matched to Trackman hitter rows. */
 export interface RosterPlayer { name: string; pos?: string | null; bt?: string | null; cls?: string | null; transfer?: boolean; ambiguous?: string[];
+  /** Profile bits from the roster card, when the page has them. */
+  num?: string | null; ht?: string | null; wt?: string | null; home?: string | null; prev?: string | null; photo?: string | null;
   data?: { team: string; bi?: string; trackman: string; n: number; last: string } }
 export interface Roster { team: string; url: string; season: string; players: RosterPlayer[] }
 const rosterCache = new Map<string, Promise<Roster | null>>();
@@ -155,4 +157,20 @@ export function useTeams(codes: string[]) {
     return () => { alive = false; };
   }, [k]);
   return rows;
+}
+
+
+/** Name match key, as pipeline/rosters.py key(): letters only, suffixes dropped. */
+export const nameKey = (n: string) => n.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\b(jr|sr|ii|iii|iv)\b\.?/g, "").replace(/[^a-z]/g, "");
+const lastKey = (n: string) => nameKey(n.trim().split(/\s+/).slice(1).join(" "));
+/** This pitcher's card on his team's roster page: exact name first, then same last name and first initial (Jake / Jacob). */
+export function useRosterPlayer(team: string | null | undefined, name: string | null | undefined): RosterPlayer | null {
+  const r = useRoster(team ?? null);
+  if (!r || !name) return null;
+  const k = nameKey(name);
+  const exact = r.players.find((p) => nameKey(p.name) === k);
+  if (exact) return exact;
+  const l = lastKey(name), f = nameKey(name)[0];
+  const near = r.players.filter((p) => lastKey(p.name) === l && nameKey(p.name)[0] === f);
+  return near.length === 1 ? near[0] : null;
 }

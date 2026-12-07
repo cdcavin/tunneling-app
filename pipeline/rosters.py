@@ -16,6 +16,7 @@ from bs4 import BeautifulSoup
 from sync import get_json, put_json, r2
 
 ROSTERS = {
+    "WES_MOU": "https://wvusports.com/sports/baseball/roster",
     "COL_CHA": "https://cofcsports.com/sports/baseball/roster",
     "STJ_RED": "https://redstormsports.com/sports/baseball/roster",
     "IND_SYC": "https://gosycamores.com/sports/baseball/roster",
@@ -80,9 +81,59 @@ def parse(html: str, url: str) -> list[dict]:
         t = box.get_text(" ", strip=True).replace(name, " ")
         pos = POS.search(t); bt = BT.search(t); cl = CLS.search(t)
         seen.add(key(name))
+        card = box
+        for _ in range(3):   # the headshot sits in a sibling of the name block; climb while the card still holds one player
+            par = card.parent
+            if par is None: break
+            links = {re.sub(r"[?#].*$", "", x["href"]).rstrip("/") for x in par.find_all("a", href=True) if PLAYER.search(x["href"])}
+            if len(links) > 1: break
+            card = par
+        ct = " ".join(card.get_text(" ", strip=True).split())
         out.append({"name": name, "pos": (LONG.get(pos.group(1).lower(), pos.group(1)) if pos else None), "bt": f"{bt.group(1)}/{bt.group(2)}" if bt else None,
-                    "cls": (cl.group(0) if cl else None)})
+                    "cls": (cl.group(0) if cl else None), "photo": photo_of(card), **details(card, ct)})
     return out
+
+
+from urllib.parse import urlparse, parse_qs, quote
+
+HT = re.compile(r"\b([4-7])\s*['’′]\s*(\d{1,2})\s*(?:''|\"|”|″)?")
+WT = re.compile(r"\b(\d{3})\s*(?:lbs?\.?|pounds)", re.I)
+
+
+def photo_of(box):
+    """The roster card's headshot as a portrait crop on Sidearm's image service (logos and banners skipped)."""
+    for im in box.find_all(["img", "source"]):
+        for attr in ("src", "data-src", "srcset", "data-srcset"):
+            v = im.get(attr)
+            if not v: continue
+            v = v.split(",")[0].strip().split(" ")[0]
+            orig = v
+            if "sidearmdev.com/crop" in v:
+                q = parse_qs(urlparse(v).query).get("url")
+                if q: orig = q[0]
+            low = orig.lower()
+            if any(w in low for w in ("logo", "banner", ".svg", "wordmark", "sponsor")) or not re.search(r"\.(jpe?g|png|webp)", low): continue
+            if orig.startswith("/"): continue
+            return f"https://images.sidearmdev.com/crop?url={quote(orig, safe='')}&width=300&height=375&type=webp"
+    return None
+
+
+def details(box, card_text):
+    """Jersey number, height, weight, hometown and last school from a Sidearm roster card."""
+    d = {}
+    lab = box.find(attrs={"aria-label": re.compile(r"jersey number", re.I)})
+    m = re.search(r"jersey number\s*(\d{1,2})", lab["aria-label"], re.I) if lab else None
+    if m: d["num"] = m.group(1)
+    h = HT.search(card_text); w = WT.search(card_text)
+    if h: d["ht"] = f"{h.group(1)}'{h.group(2)}\""
+    if w: d["wt"] = w.group(1)
+    for el in box.find_all(attrs={"data-test-id": True}):
+        t = el.get("data-test-id", "").lower(); txt = " ".join(el.get_text(" ", strip=True).split())
+        if not txt or len(txt) > 80: continue
+        txt = re.sub(r"^(Hometown|High School|Previous School|Last School|Former School)\s*", "", txt, flags=re.I)
+        if "hometown" in t and "home" not in d: d["home"] = txt
+        elif ("previous" in t or "last-school" in t or "highschool" in t or "high-school" in t) and "prev" not in d: d["prev"] = txt
+    return d
 
 
 NICK = [("jacob", "jake"), ("joshua", "josh"), ("matthew", "matt"), ("michael", "mike"), ("cameron", "cam"), ("gregory", "greg"), ("christopher", "chris"),
@@ -247,6 +298,18 @@ def peek(url="https://wvusports.com/sports/baseball/roster"):
             box = box.parent
             if box.find("img"): break
         print("FIRST CARD HTML:\n", str(box)[:3000])
+    ps = parse(html, url)
+    print("PARSED", len(ps), "with photo", sum(1 for p in ps if p.get("photo")), "num", sum(1 for p in ps if p.get("num")),
+          "ht", sum(1 for p in ps if p.get("ht")), "home", sum(1 for p in ps if p.get("home")), "prev", sum(1 for p in ps if p.get("prev")))
+    for p in ps[:4]: print("  ", p)
+    if a:
+        card = a
+        for _ in range(10):
+            if card.parent is None: break
+            card = card.parent
+            if len({x["href"] for x in card.find_all("a", href=True) if PLAYER.search(x["href"])}) > 2: break
+        print("TEST-IDS:", sorted({e.get("data-test-id") for e in card.find_all(attrs={"data-test-id": True})})[:60])
+        print("CARD TEXT:", " ".join(card.get_text(" ", strip=True).split())[:600])
     for pat in (r'"image"\s*:\s*\{[^}]{0,300}\}', r'headshot[^"]{0,40}"\s*:\s*"[^"]{0,200}"', r'https?://[^"\s]+?\.(?:jpg|jpeg|png|webp)[^"\s]{0,60}'):
         hits = re.findall(pat, html)
         print("PATTERN", pat[:30], len(hits), hits[:5])

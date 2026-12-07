@@ -1512,3 +1512,18 @@ button.primary.wide { width: 100%; }
 .ba-verdict { font: 700 13px var(--font-cond); letter-spacing: 0.05em; text-transform: uppercase; padding: 4px 10px; border-radius: 5px; }
 .ba-verdict.ok { background: rgba(102, 187, 106, 0.18); color: #81c784; } .ba-verdict.bad { background: rgba(229, 83, 75, 0.2); color: #ff8a80; }
 .ba-verdict.amb { background: rgba(234, 170, 0, 0.16); color: #eaaa00; } .ba-verdict.dim { background: #1b2e4d; color: var(--muted); }
+
+/* Pitcher profile header (left panel) */
+.finder-current.profile { grid-template-columns: 84px 1fr; gap: 12px; align-items: start; padding: 10px; border-left-width: 1px; position: relative; overflow: hidden; }
+.finder-current.profile::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--muted); opacity: .5; }
+.finder-current.profile.is-wvu::before { background: linear-gradient(90deg, var(--wvu-gold), var(--wvu-gold) 60%, transparent); opacity: 1; }
+.pf-photo { position: relative; width: 84px; height: 105px; border-radius: 6px; overflow: hidden; background: linear-gradient(160deg, var(--wvu-navy), #0b1a30); border: 1px solid var(--line); }
+.pf-photo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; display: block; }
+.pf-mono { display: grid; place-items: center; width: 100%; height: 100%; font: 600 28px/1 var(--font-cond); color: var(--wvu-gold); letter-spacing: .04em; }
+.pf-num { position: absolute; left: 0; bottom: 0; padding: 2px 6px; background: rgba(0,40,85,.88); color: var(--wvu-gold); font: 700 13px/1.1 var(--font-cond); border-top-right-radius: 5px; }
+.pf-text { display: grid; gap: 2px; min-width: 0; padding-top: 2px; }
+.pf-text .fc-name { font-size: 19px; line-height: 1.1; }
+.pf-line { font: 600 12.5px/1.3 var(--font-cond); color: var(--ink); letter-spacing: .02em; }
+.pf-team { font: 600 11px/1.4 var(--font-cond); text-transform: uppercase; letter-spacing: .08em; color: var(--wvu-gold); margin-top: 3px; }
+.finder-current.profile:not(.is-wvu) .pf-team { color: var(--muted); }
+.pf-home { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

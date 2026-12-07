@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PitcherSummary } from "../lib/types";
+import { useRosterPlayer } from "../lib/hitters";
 
 const WVU = "WES_MOU";
 /** "OKL_COW" -> "OKL COW"; a real name map can replace this later. */
@@ -116,12 +117,38 @@ export default function PitcherFinder({ pitchers, value, onChange, onYear }: Pro
           {list.length >= 400 && <div className="finder-empty">Showing the first 400. Narrow it down.</div>}
         </div>
       ) : current ? (
-        <button type="button" className="finder-current" onClick={() => setOpen(true)} title="Switch pitcher">
-          <span className="fc-name">{current.name}</span>
-          <span className="fc-meta">{meta(current)}</span>
-          <span className="fc-meta">{current.n.toLocaleString()} pitches{current.games ? ` · ${current.games} games` : ""}</span>
-        </button>
+        <Profile p={current} onOpen={() => setOpen(true)} />
       ) : null}
     </div>
+  );
+}
+
+/** The chosen pitcher as a profile header: roster headshot, number, handedness, class, size, hometown, and his tracked sample. */
+function Profile({ p, onOpen }: { p: PitcherSummary; onOpen: () => void }) {
+  const r = useRosterPlayer(p.team, p.name);
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [r?.photo]);
+  const hand = p.throws === "Right" ? "RHP" : "LHP";
+  const initials = p.name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
+  const size = [r?.ht, r?.wt && `${String(r.wt).replace(/\s*lbs?\.?/i, "")} lbs`].filter(Boolean).join(" · ");
+  const line1 = [r?.num ? `#${r.num}` : null, hand, r?.bt ? `B/T ${r.bt}` : null, r?.cls].filter(Boolean).join(" · ");
+  const isWvu = p.team === WVU;
+  return (
+    <button type="button" className={`finder-current profile${isWvu ? " is-wvu" : ""}`} onClick={onOpen} title="Switch pitcher">
+      <span className="pf-photo">
+        {r?.photo && !broken
+          ? <img src={r.photo} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+          : <span className="pf-mono" aria-hidden="true">{initials}</span>}
+        {r?.num && <span className="pf-num">{r.num}</span>}
+      </span>
+      <span className="pf-text">
+        <span className="fc-name">{p.name}</span>
+        <span className="pf-line">{line1}</span>
+        {size && <span className="fc-meta">{size}</span>}
+        {r?.home && <span className="fc-meta pf-home">{r.home}{r.prev ? ` · ${r.prev}` : ""}</span>}
+        <span className="pf-team">{isWvu ? "West Virginia" : teamLabel(p.team ?? "")}{p.conf ? ` · ${p.conf}` : ""}</span>
+        <span className="fc-meta">{p.n.toLocaleString()} pitches{p.games ? ` · ${p.games} games` : ""} · {seasonSpan(p)}</span>
+      </span>
+    </button>
   );
 }
