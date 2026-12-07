@@ -1,4 +1,4 @@
-"""Typical game-time weather by month at every Big 12 baseball park, saved to R2 as parks_climate.json.gz for the app.
+"""Typical game-time weather by month at every Big 12 park and every 2027 schedule park, saved to R2 as parks_climate.json.gz for the app.
 
 Source: Open-Meteo historical archive (ERA5), hourly, at each park's coordinates (src/lib/parks.ts), 2016-2025.
 Game time = noon to 8 pm local, the same window the lab's pressure baseline uses. Months Feb-Jun.
@@ -20,12 +20,23 @@ PARKS = {
     "ucincinnati": ("Cincinnati", 39.1301, -84.5137),
     "uofhouston": ("Houston", 29.7267, -95.3452),
     "kansasuniversity": ("Kansas", 38.953, -95.2529),
-    "kansasstate": ("Kansas State", 39.2045, -96.5925),
+    "kansasstate": ("Kansas State", 39.19917, -96.59708),
     "okstate": ("Oklahoma State", 36.131, -97.0688),
-    "tcu": ("TCU", 32.7075, -97.3683),
+    "tcu": ("TCU", 32.70314, -97.37247),
     "danlawfield": ("Texas Tech", 33.5886, -101.8767),
     "johneulianopark": ("UCF", 28.6094, -81.1961),
     "utah": ("Utah", 40.7531, -111.8444),
+    # 2027 non-conference schedule parks
+    "cofc": ("College of Charleston", 32.795308, -79.902159),
+    "espnwws": ("Orlando Baseball Classic", 28.3378, -81.5567),
+    "coastal": ("Coastal Carolina", 33.7935, -79.0152),
+    "uscupstate": ("USC Upstate", 35.003968, -81.970142),
+    "maryland": ("Maryland", 38.98917, -76.94417),
+    "jackcookfield": ("Marshall", 38.428118, -82.42018),
+    "gomart": ("Marshall (Charleston, WV)", 38.349028, -81.625111),
+    "charlescost": ("Pitt", 40.4452, -79.9662),
+    "lubranopark": ("Penn State", 40.81194, -77.85083),
+    "hagerstownballpark": ("Virginia (Hagerstown)", 39.6406, -77.7239),
 }
 YEARS = (2016, 2025)
 MONTHS = (2, 3, 4, 5, 6)
@@ -41,7 +52,7 @@ def density(temp_f, rh, hpa):
 def fetch(lat, lon):
     q = (f"latitude={lat}&longitude={lon}&start_date={YEARS[0]}-01-01&end_date={YEARS[1]}-12-31&timezone=auto"
          "&temperature_unit=fahrenheit&wind_speed_unit=mph"
-         "&hourly=temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m")
+         "&hourly=temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_direction_10m")
     url = "https://archive-api.open-meteo.com/v1/archive?" + q
     for attempt in range(5):
         try:
@@ -63,11 +74,11 @@ def run(upload=True):
         print(f"{team} ({key})")
         d = fetch(lat, lon); h = d["hourly"]
         by = {m: [] for m in MONTHS}
-        for t, tf, rh, p, w in zip(h["time"], h["temperature_2m"], h["relative_humidity_2m"], h["surface_pressure"], h["wind_speed_10m"]):
+        for t, tf, rh, p, w, wd in zip(h["time"], h["temperature_2m"], h["relative_humidity_2m"], h["surface_pressure"], h["wind_speed_10m"], h["wind_direction_10m"]):
             if None in (tf, rh, p): continue
             ts = dt.datetime.fromisoformat(t)
             if ts.month in by and ts.hour in HOURS:
-                by[ts.month].append((tf, rh, p, w if w is not None else float("nan"), density(tf, rh, p)))
+                by[ts.month].append((tf, rh, p, w if w is not None else float("nan"), density(tf, rh, p), wd if wd is not None else float("nan")))
         months = {}
         for m, xs in by.items():
             if not xs: continue
@@ -75,6 +86,13 @@ def run(upload=True):
             months[str(m)] = {"tempF": round(st.median(col(0)), 1), "tempLo": round(pct(col(0), 0.1), 1), "tempHi": round(pct(col(0), 0.9), 1),
                               "rh": round(st.median(col(1)), 1), "hPa": round(st.median(col(2)), 1), "windMph": round(st.median(col(3)), 1),
                               "rho": round(st.median(col(4)), 6), "n": len(xs)}
+            # prevailing wind: average of the wind as arrows (speed x direction); steadiness = how much of the wind points that way
+            ws = [(x[3], x[5]) for x in xs if not math.isnan(x[3]) and not math.isnan(x[5])]
+            if ws:
+                ux = sum(v * math.sin(math.radians(d_)) for v, d_ in ws) / len(ws); uy = sum(v * math.cos(math.radians(d_)) for v, d_ in ws) / len(ws)
+                mean_sp = sum(v for v, _ in ws) / len(ws)
+                months[str(m)].update(windFromDeg=round((math.degrees(math.atan2(ux, uy)) + 360) % 360), windSteady=round(math.hypot(ux, uy) / mean_sp, 2) if mean_sp else 0,
+                                      windPrevMph=round(math.hypot(ux, uy), 1))
             print(f"  {m}: {months[str(m)]}")
         out[key] = {"team": team, "elevationM": d.get("elevation"), "tz": d.get("timezone"), "months": months}
         time.sleep(3)
