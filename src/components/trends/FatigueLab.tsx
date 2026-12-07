@@ -3,8 +3,11 @@ import type { PitchRow } from "../../lib/types";
 import { shortDate, type Outing } from "../../lib/trends";
 import { pitchColor } from "../../lib/pitchColors";
 import { useCalls } from "../../lib/calls";
+import { WVU_CODES } from "../../lib/pairs";
+import { loadWvu } from "../../lib/wvuStaff";
+import type { Pitcher, PitcherSummary } from "../../lib/types";
 import {
-  BIN, FRESH, Z975, declineOnset, driftOuting, efficiency, mean, median, missesOf, paceOf, primaryFb, quant,
+  BIN, FEATS, FRESH, Z975, declineOnset, driftOuting, efficiency, mean, phi, median, missesOf, paceOf, primaryFb, quant,
   type DriftKind, type DriftOuting, type Miss, type StateMap,
 } from "../../lib/fatigue";
 
@@ -19,9 +22,24 @@ const f1 = (v: number | null | undefined, dp = 1) => (v == null || !Number.isFin
 const pct = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? "—" : `${(v * 100).toFixed(0)}%`);
 const sgn = (v: number, dp = 1) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(dp)}`;
 
-interface Props { gameOuts: Outing[]; rowsBy: Map<string, PitchRow[]>; throws?: string }
+interface Props { gameOuts: Outing[]; rowsBy: Map<string, PitchRow[]>; throws?: string; staff: PitcherSummary[]; pid: string; range: { from: string; to: string } | null }
 
-export default function FatigueLab({ gameOuts, rowsBy }: Props) {
+/** Each WVU pitcher's pace (median seconds between pitches) and pitches per out over the date range, from game outings. */
+function useStaffPace(staff: PitcherSummary[], range: { from: string; to: string } | null, st: StateMap | null) {
+  const wvu = useMemo(() => staff.filter((p) => p.team && WVU_CODES.has(p.team)), [staff]);
+  const [all, setAll] = useState<Pitcher[] | null>(null);
+  useEffect(() => { let alive = true; loadWvu(wvu).then((x) => alive && setAll(x)); return () => { alive = false; }; }, [wvu]);
+  return useMemo(() => (all ?? []).map((p) => {
+    const g = new Map<string, PitchRow[]>();
+    for (const r of p.pitches) { if (r.pen || (range && (r.date < range.from || r.date > range.to))) continue; const k = `${r.date}|${r.opponent}`; const a = g.get(k); if (a) a.push(r); else g.set(k, [r]); }
+    const outs = [...g.values()].filter((rs) => rs.length >= 10);
+    const gaps = outs.flatMap((rs) => paceOf(rs, st ?? undefined).map((q) => q.s));
+    const e = outs.map(efficiency), o = e.reduce((a, x) => a + x.outs, 0), n = e.reduce((a, x) => a + x.pitches, 0);
+    return { id: p.id, name: p.name, outings: outs.length, pace: gaps.length >= 50 ? median(gaps) : null, ppo: o >= 9 ? n / o : null };
+  }).filter((x) => x.pace != null && x.ppo != null), [all, range, st]);
+}
+
+export default function FatigueLab({ gameOuts, rowsBy, staff, pid, range }: Props) {
   const outs = useMemo(() => gameOuts.filter((o) => (rowsBy.get(o.game) ?? []).length >= 10), [gameOuts, rowsBy]);
   const [sel, setSel] = useState<string | null>(null);
   const cur = outs.find((o) => o.game === sel) ?? outs[outs.length - 1];
@@ -30,6 +48,7 @@ export default function FatigueLab({ gameOuts, rowsBy }: Props) {
   const st = useJson<StateMap>("/data/awre_state.json");
   const paceRef = useJson<PaceRef>("/data/pace_ref.json");
   const calls = useCalls();
+  const team = useStaffPace(staff, range, st);
 
   const rows = cur ? rowsBy.get(cur.game) ?? [] : [];
   const shape = useMemo(() => (cur ? driftOuting(rows, allRows, "shape", ref) : null), [cur, rows, allRows, ref]);
@@ -68,7 +87,7 @@ export default function FatigueLab({ gameOuts, rowsBy }: Props) {
         <FlagStrip shape={shape} deliv={deliv} dec={dec} pace={pc} paceMed={hisMed((p) => p.med)} ppoMed={hisMed((p) => p.e.ppo)} d1={d1} />
       </section>
 
-      <div className="fz-grid2">
+      <div className="fz-stack">
         <DriftCard title="Shape drift" sub="IVB, HB, spin axis" d={shape} kind="shape" n={rows.length} />
         <DriftCard title="Delivery drift" sub="velo, release height and side, extension, spin" d={deliv} kind="delivery" n={rows.length} />
       </div>
@@ -79,7 +98,7 @@ export default function FatigueLab({ gameOuts, rowsBy }: Props) {
 
       <EffCard per={per} ci={ci} d1={d1} role={role} yr={yr} />
 
-      <QuadCard per={per} ci={ci} d1={d1} role={role} yr={yr} />
+      <QuadCard per={per} ci={ci} d1={d1} role={role} yr={yr} team={team} pid={pid} />
 
       <MissCard outs={outs} allRows={allRows} ci={ci} calls={calls} />
     </>
@@ -106,29 +125,44 @@ function FlagStrip({ shape, deliv, dec, pace, paceMed, ppoMed, d1 }: {
 function DriftCard({ title, sub, d, kind, n }: { title: string; sub: string; d: DriftOuting | null; kind: DriftKind; n: number }) {
   const [hov, setHov] = useState<number | null>(null);
   if (!d || d.bins.length < 2) return <section className="card tr-sec"><div className="sec-title">{title}</div><p className="hint">Needs 2+ stretches of {BIN} pitches and 8+ fresh pitches of a type in his other outings.</p></section>;
-  const W = 460, H = 220, L = 40, R = 10, T = 12, B = 34;
-  const zs = d.bins.map((b) => b.z), hi = Math.max(4, ...zs) + 0.5, lo = Math.min(-1.5, ...zs);
-  const x = (i: number) => L + (i / Math.max(1, d.bins.length - 1)) * (W - L - R), y = (z: number) => T + (1 - (z - lo) / (hi - lo)) * (H - T - B);
+  const W = 760, H = 220, L = 70, R = 10, T = 12, B = 34;
+  const zs = d.bins.map((b) => b.z), hi = Math.max(3.6, ...zs) + 0.3, lo = Math.min(-0.6, ...zs) - 0.2;
+  const x = (i: number) => L + ((i + 0.5) / d.bins.length) * (W - L - R), y = (z: number) => T + (1 - (z - lo) / (hi - lo)) * (H - T - B);
   const h = hov != null ? d.bins[hov] : null;
+  const fs = FEATS[kind];
+  const types = [...new Set(d.bins.flatMap((b) => b.parts.map((p) => p.type)))];
+  const TICKS: [number, string][] = [[0, "50th"], [1.28, "90th"], [Z975, "97.5th"], [3.09, "99.9th"]];
   return (
     <section className="card tr-sec">
       <div className="sec-title">{title} <span className="ars-sub">{sub} · every {BIN} pitches</span></div>
       <svg viewBox={`0 0 ${W} ${H}`} className="tv-svg" role="img" aria-label={`${title} by pitch count`}>
         <rect x={L} y={T} width={W - L - R} height={Math.max(0, y(Z975) - T)} className="fz-hot" />
-        {[0, 2, 4, 6, 8].filter((v) => v >= lo && v <= hi).map((v) => <g key={v}><line className="tc-grid" x1={L} x2={W - R} y1={y(v)} y2={y(v)} /><text className="tc-tick" x={L - 5} y={y(v) + 3} textAnchor="end">{v}</text></g>)}
+        {TICKS.filter(([v]) => v >= lo && v <= hi).map(([v, l]) => <g key={l}><line className="tc-grid" x1={L} x2={W - R} y1={y(v)} y2={y(v)} /><text className="tc-tick" x={L - 5} y={y(v) + 3} textAnchor="end">{l}</text></g>)}
         <line x1={L} x2={W - R} y1={y(Z975)} y2={y(Z975)} className="fz-line97" />
-        <text className="tc-tick" x={W - R} y={y(Z975) - 4} textAnchor="end">unusual (97.5%)</text>
+        <text className="tc-tick" x={W - R} y={y(Z975) - 4} textAnchor="end">unusual: past 97.5% of his fresh stretches</text>
+        <text className="tc-tick" x={12} y={(T + H - B) / 2} transform={`rotate(-90 12 ${(T + H - B) / 2})`} textAnchor="middle">percentile vs fresh</text>
         <path d={d.bins.map((b, i) => `${i ? "L" : "M"}${x(i)},${y(b.z)}`).join("")} fill="none" stroke="#8fb1d9" strokeWidth={2} />
         {d.bins.map((b, i) => <g key={i} onMouseEnter={() => setHov(i)} onMouseLeave={() => setHov(null)}>
+          <rect x={x(i) - 20} y={T} width={40} height={H - T - B} fill="transparent" />
           <circle cx={x(i)} cy={y(b.z)} r={hov === i ? 5 : 3.5} fill={b.z > Z975 ? "#ef5350" : "#8fb1d9"} />
-          <rect x={x(i) - 14} y={T} width={28} height={H - T - B} fill="transparent" />
           <text className="tc-tick" x={x(i)} y={H - 18} textAnchor="middle">{b.from}–{b.to}</text>
         </g>)}
         {d.onset != null && <line x1={x(d.bins.findIndex((b) => b.from === d.onset))} x2={x(d.bins.findIndex((b) => b.from === d.onset))} y1={T} y2={H - B} className="fz-onset" />}
         <text className="tc-tick" x={(L + W - R) / 2} y={H - 3} textAnchor="middle">pitch count ({n} total)</text>
       </svg>
-      <p className="hint fz-read">{h ? <>Pitches {h.from}–{h.to}: {f1(h.z)} ({h.n} pitches){h.driver ? <> · biggest mover: {h.driver.type} {h.driver.label.toLowerCase()} {sgn(h.driver.d, h.driver.dp)}{h.driver.unit === "°" ? "°" : ` ${h.driver.unit}`}</> : null}</> : "Hover a point for what moved most."}</p>
-      <p className="hint">How far each stretch's averages sit from fresh, all his pitch types at once ({kind === "shape" ? "shape" : "delivery"} measured against each type's own fresh numbers, how much they normally vary together, and, against his usual, how much his fresh numbers normally move from one outing to the next). On a z scale: 0 = typical, above {Z975} = more than 97.5% of fresh stretches. Drifting = two stretches in a row above the line. Above it from pitch 1 means the day started off his usual, not that he tired; switch to "vs today's first 25" to read fatigue alone.</p>
+      <p className="hint fz-read">{h ? <>Pitches {h.from}–{h.to}: more unusual than {(phi(h.z) * 100).toFixed(phi(h.z) > 0.99 ? 1 : 0)}% of his fresh stretches ({h.n} pitches).</> : "Hover a point for its percentile."}</p>
+      <div className="ars-table-wrap">
+        <table className="ars-table fz-t fz-drift">
+          <thead><tr><th>Change vs fresh</th>{d.bins.map((b, i) => <th key={i} className={hov === i ? "is-on" : ""}>{b.from}–{b.to}</th>)}</tr></thead>
+          <tbody>{types.flatMap((t) => fs.map((f, j) => (
+            <tr key={`${t}${f.key}`}>
+              <td>{j === 0 ? <><i className="cmd-dotkey" style={{ background: pitchColor(t) }} />{t} </> : <span className="fz-ind" />}{f.label} <span className="dim">{f.unit}</span></td>
+              {d.bins.map((b, i) => { const p = b.parts.find((q) => q.type === t); const v = p?.d[j], z = p?.z[j];
+                return <td key={i} className={`${hov === i ? "is-on " : ""}${z == null ? "dim" : Math.abs(z) >= 2.5 ? "fz-big" : Math.abs(z) >= 1.5 ? "fz-mid2" : ""}`} title={p ? `${p.n} ${t.toLowerCase()}s in this stretch` : "fewer than 2 thrown"}>{v == null ? "·" : sgn(v, f.dp)}</td>; })}
+            </tr>)))}</tbody>
+        </table>
+      </div>
+      <p className="hint">Top: how unusual each stretch is overall, as a percentile of his fresh stretches (all pitch types at once, allowing for how much {kind === "shape" ? "IVB, HB and spin axis" : "velo, release, extension and spin"} normally move together and from one outing to the next). Table: the actual change from fresh for each pitch, in its own units; amber = notable for that stat, red = big. Drifting = two stretches in a row past the 97.5th percentile. Past it from pitch 1 means the day started off his usual; switch to "vs today's first 25" to read fatigue alone.</p>
     </section>
   );
 }
@@ -236,36 +270,43 @@ function EffCard({ per, ci, d1, role, yr }: { per: { o: Outing; e: ReturnType<ty
 }
 
 // ---------- pace × efficiency quadrant ----------
-function QuadCard({ per, ci, d1, role, yr }: { per: { o: Outing; med: number | null; e: ReturnType<typeof efficiency>; spo: number | null }[]; ci: number; d1?: { pace: Q; ppo: Q; spo: Q }; role: string; yr?: string }) {
-  const pts = per.filter((p) => p.med != null && p.e.ppo != null && p.e.outs >= 3);
+function QuadCard({ per, ci, d1, role, yr, team, pid }: { per: { o: Outing; med: number | null; e: ReturnType<typeof efficiency>; spo: number | null }[]; ci: number; d1?: { pace: Q; ppo: Q; spo: Q }; role: string; yr?: string;
+  team: { id: string; name: string; outings: number; pace: number | null; ppo: number | null }[]; pid: string }) {
+  const [hov, setHov] = useState<string | null>(null);
+  const mine = per.filter((p) => p.med != null && p.e.ppo != null && p.e.outs >= 3);
+  const me = team.find((t) => t.id === pid);
   const p = per[ci];
-  if (pts.length < 2) return <section className="card tr-sec"><div className="sec-title">Seconds per out</div><p className="hint">Needs 2+ outings with pitch times and 3+ outs.</p></section>;
-  const xs = pts.map((q) => q.med!), ys = pts.map((q) => q.e.ppo!);
-  const xm = d1?.pace?.med ?? median(xs), ym = d1?.ppo?.med ?? median(ys);
-  const x0 = Math.min(...xs, xm) - 1, x1 = Math.max(...xs, xm) + 1, y0 = Math.min(...ys, ym) - 0.4, y1 = Math.max(...ys, ym) + 0.4;
-  const W = 520, H = 360, L = 46, R = 12, T = 14, B = 40;
-  const X = (v: number) => L + ((v - x0) / (x1 - x0)) * (W - L - R), Y = (v: number) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
-  const lab = d1?.pace ? `D1 ${role} median (${yr})` : "his median (D1 lines not built yet)";
-  const hisSpo = median(per.filter((_, i) => i !== ci).map((q) => q.spo).filter((v): v is number => v != null));
+  const xs = [...team.map((t) => t.pace!), ...mine.map((q) => q.med!)], ys = [...team.map((t) => t.ppo!), ...mine.map((q) => q.e.ppo!)];
+  if (xs.length < 2) return <section className="card tr-sec"><div className="sec-title">Pace × efficiency</div><p className="hint">Loading the staff…</p></section>;
+  const xm = d1?.pace?.med ?? median(team.map((t) => t.pace!)), ym = d1?.ppo?.med ?? median(team.map((t) => t.ppo!));
+  const x0 = Math.min(...xs, xm) - 1, x1 = Math.max(...xs, xm) + 1, y0 = Math.min(...ys, ym) - 0.3, y1 = Math.min(Math.max(...ys, ym) + 0.3, 9);
+  const W = 620, H = 400, L = 50, R = 14, T = 14, B = 42;
+  const X = (v: number) => L + ((v - x0) / (x1 - x0)) * (W - L - R), Y = (v: number) => T + (1 - (Math.min(v, y1) - y0) / (y1 - y0)) * (H - T - B);
+  const hovT = team.find((t) => t.id === hov);
+  const tx = (lo: number, hi: number, st: number) => { const o: number[] = []; for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) o.push(+v.toFixed(2)); return o; };
   return (
     <section className="card tr-sec">
-      <div className="sec-title">Pace × efficiency <span className="ars-sub">seconds per out = pitches per out × seconds per pitch</span></div>
+      <div className="sec-title">Pace × efficiency <span className="ars-sub">every WVU pitcher in this date range · {d1?.pace ? `lines = D1 ${role === "SP" ? "starter" : "reliever"} medians (${yr})` : "lines = WVU staff medians (D1 not built yet)"}</span></div>
       <div className="fz-grid2b">
-        <svg viewBox={`0 0 ${W} ${H}`} className="tv-svg" role="img" aria-label="Pace versus pitches per out by outing">
+        <svg viewBox={`0 0 ${W} ${H}`} className="tv-svg" role="img" aria-label="Pace versus pitches per out, WVU staff">
+          {tx(x0, x1, 2).map((v) => <g key={`x${v}`}><line className="tc-grid" x1={X(v)} x2={X(v)} y1={T} y2={H - B} /><text className="tc-tick" x={X(v)} y={H - B + 13} textAnchor="middle">{v}</text></g>)}
+          {tx(y0, y1, 0.5).map((v) => <g key={`y${v}`}><line className="tc-grid" x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} /><text className="tc-tick" x={L - 5} y={Y(v) + 3} textAnchor="end">{v.toFixed(1)}</text></g>)}
           <line x1={X(xm)} x2={X(xm)} y1={T} y2={H - B} className="fz-mid" /><line x1={L} x2={W - R} y1={Y(ym)} y2={Y(ym)} className="fz-mid" />
           <text className="fz-q" x={L + 6} y={H - B - 6}>Quick + efficient</text>
           <text className="fz-q" x={W - R - 6} y={H - B - 6} textAnchor="end">Slow but efficient</text>
           <text className="fz-q" x={L + 6} y={T + 12}>Quick but inefficient</text>
           <text className="fz-q" x={W - R - 6} y={T + 12} textAnchor="end">Slow + inefficient</text>
-          {pts.map((q) => { const on = q.o.game === p.o.game; return <circle key={q.o.game} cx={X(q.med!)} cy={Y(q.e.ppo!)} r={on ? 6 : 4} fill={on ? "#eaaa00" : "rgba(143,177,217,.7)"} stroke={on ? "#fff" : "none"}><title>{shortDate(q.o.date)} · {f1(q.med)} s · {f1(q.e.ppo)} pitches/out · {f1(q.spo, 0)} s/out</title></circle>; })}
-          <text className="tc-tick" x={(L + W - R) / 2} y={H - 8} textAnchor="middle">median seconds between pitches →</text>
-          <text className="tc-tick" x={12} y={(T + H - B) / 2} transform={`rotate(-90 12 ${(T + H - B) / 2})`} textAnchor="middle">pitches per out →</text>
-          {[x0, (x0 + x1) / 2, x1].map((v) => <text key={v} className="tc-tick" x={X(v)} y={H - B + 12} textAnchor="middle">{v.toFixed(0)}</text>)}
-          {[y0, (y0 + y1) / 2, y1].map((v) => <text key={v} className="tc-tick" x={L - 5} y={Y(v) + 3} textAnchor="end">{v.toFixed(1)}</text>)}
+          {mine.map((q) => { const on = q.o.game === p.o.game; return <circle key={q.o.game} cx={X(q.med!)} cy={Y(q.e.ppo!)} r={on ? 5 : 3} fill={on ? "#eaaa00" : "rgba(234,170,0,.35)"} stroke={on ? "#fff" : "none"}><title>{shortDate(q.o.date)} · {f1(q.med)} s · {f1(q.e.ppo)} pitches/out</title></circle>; })}
+          {team.filter((t) => t.id !== pid).map((t) => <circle key={t.id} cx={X(t.pace!)} cy={Y(t.ppo!)} r={hov === t.id ? 7 : 5.5} fill="#5f8fc6" stroke="#0b1424" strokeWidth={1} onMouseEnter={() => setHov(t.id)} onMouseLeave={() => setHov(null)} />)}
+          {me && <><circle cx={X(me.pace!)} cy={Y(me.ppo!)} r={8} fill="#eaaa00" stroke="#fff" strokeWidth={1.6} /><text x={X(me.pace!) + 11} y={Y(me.ppo!) + 4} className="pv-lbl">{me.name}</text></>}
+          {hovT && <text x={X(hovT.pace!) + 9} y={Y(hovT.ppo!) - 8} className="pv-lbl">{hovT.name} · {f1(hovT.pace)} s · {f1(hovT.ppo)}/out · {hovT.outings} outings</text>}
+          <text className="tc-tick" x={(L + W - R) / 2} y={H - 8} textAnchor="middle">median seconds between pitches (faster ←  → slower)</text>
+          <text className="tc-tick" x={12} y={(T + H - B) / 2} transform={`rotate(-90 12 ${(T + H - B) / 2})`} textAnchor="middle">pitches per out (fewer = more efficient)</text>
         </svg>
         <div className="fz-spo">
-          <div className="sn-tile"><span>Seconds per out</span><b>{f1(p.spo, 0)}</b><em className="dim">his median {f1(hisSpo, 0)}{d1?.spo ? ` · D1 ${f1(d1.spo.med, 0)}` : ""}</em></div>
-          <p className="hint">Lines: {lab}. Gold = this outing. Lower-left is where you want to be: working fast and getting outs in few pitches.</p>
+          <div className="sp-key fz-key-col"><span><i style={{ background: "#eaaa00", border: "1.5px solid #fff" }} />Him, whole range</span><span><i style={{ background: "rgba(234,170,0,.45)" }} />His single outings (bright = selected)</span><span><i style={{ background: "#5f8fc6" }} />Other WVU pitchers (hover for name)</span></div>
+          <div className="sn-tile"><span>Seconds per out, this outing</span><b>{f1(p.spo, 0)}</b><em className="dim">{me ? `his range ${f1((me.pace ?? 0) * (me.ppo ?? 0), 0)}` : ""}{d1?.spo ? ` · D1 ${f1(d1.spo.med, 0)}` : ""}</em></div>
+          <p className="hint">Seconds per out = pitches per out × seconds per pitch: how long it takes him to get an out. Lower-left is best. Pitchers need 50+ timed pitches and 9+ outs in the range to show.</p>
         </div>
       </div>
     </section>

@@ -68,7 +68,8 @@ function cov(vs: number[][], c: number[], fs: Feat[]) {
 export function chiZ(x: number, df: number) { if (df <= 0) return 0; const a = 2 / (9 * df); return (Math.cbrt(x / df) - (1 - a)) / Math.sqrt(a); }
 export const Z975 = 1.96;
 
-export interface DriftBin { b: number; from: number; to: number; z: number; n: number; driver: { key: string; label: string; unit: string; dp: number; d: number; type: string } | null }
+export interface DriftPart { type: string; n: number; d: number[]; z: number[] }
+export interface DriftBin { b: number; from: number; to: number; z: number; n: number; driver: { key: string; label: string; unit: string; dp: number; d: number; type: string } | null; parts: DriftPart[] }
 export interface DriftOuting { bins: DriftBin[]; onset: number | null; maxZ: number; types: string[] }
 
 interface Base { c: number[]; S: number[][]; Si: number[][]; sd: number[]; n: number; B: number[][] }
@@ -110,6 +111,7 @@ export function driftOuting(rs: PitchRow[], all: PitchRow[][], kind: DriftKind, 
   for (let b = 0; b < nb; b++) {
     const part = seq.slice(b * BIN, (b + 1) * BIN);
     let D = 0, df = 0, n = 0, best: DriftBin["driver"] = null, bestAbs = 0;
+    const parts: DriftPart[] = [];
     for (const [t, base] of bases) {
       const v = vecs(part.filter((r) => r.type === t), fs);
       if (v.length < 2) continue;
@@ -119,9 +121,10 @@ export function driftOuting(rs: PitchRow[], all: PitchRow[][], kind: DriftKind, 
       if (!Mi) continue;
       let q = 0; for (let i = 0; i < fs.length; i++) for (let j = 0; j < fs.length; j++) q += d[i] * Mi[i][j] * d[j];
       D += q; df += fs.length; n += v.length;
+      parts.push({ type: t, n: v.length, d, z: d.map((x, j) => x / Math.sqrt(M[j][j])) });
       d.forEach((x, j) => { const s = Math.abs(x) / Math.sqrt(M[j][j]); if (s > bestAbs) { bestAbs = s; best = { key: fs[j].key, label: fs[j].label, unit: fs[j].unit, dp: fs[j].dp, d: x, type: t }; } });
     }
-    if (df) bins.push({ b, from: b * BIN + 1, to: Math.min(seq.length, (b + 1) * BIN), z: chiZ(D, df), n, driver: best });
+    if (df) bins.push({ b, from: b * BIN + 1, to: Math.min(seq.length, (b + 1) * BIN), z: chiZ(D, df), n, driver: best, parts });
   }
   let onset: number | null = null;
   for (let i = 0; i + 1 < bins.length; i++) if (bins[i].z > Z975 && bins[i + 1].z > Z975) { onset = bins[i].from; break; }
@@ -213,4 +216,10 @@ export function missesOf(rs: PitchRow[], calls: Record<string, Call>): Miss[] {
     out.push({ r, din: dx * 12 * toward, dz: dz * 12, inch, pc: i + 1 });
   });
   return out;
+}
+
+/** Standard normal CDF (Abramowitz–Stegun 7.1.26), for turning a z into "more unusual than X% of fresh stretches". */
+export function phi(z: number) {
+  const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2), y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(z * z) / 2);
+  return z >= 0 ? (1 + y) / 2 : (1 - y) / 2;
 }

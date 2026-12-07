@@ -1577,3 +1577,11 @@ button.primary.wide { width: 100%; }
 .pv-wind-t b { font-size: 15px; }
 .gp-src { margin-bottom: 8px; }
 td.pos { color: #66bb6a; } td.neg { color: #ef5350; }
+
+.fz-stack { display: grid; gap: 12px; }
+.fz-drift td, .fz-drift th { text-align: right; white-space: nowrap; }
+.fz-drift td:first-child { text-align: left; }
+.fz-drift th.is-on, .fz-drift td.is-on { background: rgba(143,177,217,.12); }
+.fz-drift td.fz-big { color: #ef5350; font-weight: 600; } .fz-drift td.fz-mid2 { color: #ffb300; }
+.fz-ind { display: inline-block; width: 14px; }
+.fz-key-col { flex-direction: column; gap: 6px; margin-bottom: 10px; }

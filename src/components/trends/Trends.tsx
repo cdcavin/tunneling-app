@@ -192,7 +192,7 @@ export default function Trends({ data, pitcherId, onPitcher, pitcher, loading, f
           <>
             {view === "results" && <ResultsView gameOuts={gameOuts} rowsBy={rowsBy} types={shown} common={common} />}
             {view === "mix" && <PitchMixView outs={outs} rows={rows.filter((r) => inWr(r.date))} types={types} common={common} />}
-            {view === "fatigue" && <><FatigueLab gameOuts={gameOuts} rowsBy={rowsBy} throws={pitcher?.throws} /><FatigueView gameOuts={gameOuts} rowsBy={rowsBy} types={types} /></>}
+            {view === "fatigue" && <><FatigueLab gameOuts={gameOuts} rowsBy={rowsBy} throws={pitcher?.throws} staff={data.pitchers} pid={pitcherId} range={wr} /><FatigueView gameOuts={gameOuts} rowsBy={rowsBy} types={types} /></>}
             {view === "corr" && <CorrelationsView gameOuts={gameOuts} rowsBy={rowsBy} types={types} />}
             {view === "pins" && (
               <PinsView pins={pinsByDate} selPin={pinShown?.id ?? null} onSel={setSelPin} outs={allGameOuts} rowsBy={rowsBy} types={types}>

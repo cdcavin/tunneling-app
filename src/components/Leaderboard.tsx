@@ -3,7 +3,7 @@ import type { Pitcher, PitcherSummary, PitchRow } from "../lib/types";
 import { bestPairs, type ScoredPair } from "../lib/bestPairs";
 import { pitchColorOnDark } from "../lib/pitchColors";
 import { WVU_CODES } from "../lib/pairs";
-import { readJson } from "../lib/json";
+import { loadWvu } from "../lib/wvuStaff";
 
 /**
  * WVU tunnel leaderboard for one pair of pitch types.
@@ -20,14 +20,6 @@ const median = (xs: number[]) => {
 };
 const mdy = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}/${d.slice(2, 4)}`;
 const rank = (s: string) => Number(s.slice(-4)) * 2 + (s.startsWith("Fall") ? 1 : 0);
-
-let cache: Promise<Pitcher[]> | null = null;
-function loadWvu(list: PitcherSummary[]) {
-  if (!cache) cache = Promise.all(list.map((p) =>
-    fetch(`${import.meta.env.BASE_URL}data/pitcher/${encodeURIComponent(p.id)}.json`).then((r) => (r.ok ? readJson<Pitcher>(r) : null)).catch(() => null),
-  )).then((xs) => xs.filter((x): x is Pitcher => !!x));
-  return cache;
-}
 
 type Order = "either" | "ab";
 type SortBy = "score" | "dec" | "n";
