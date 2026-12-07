@@ -181,20 +181,21 @@ function ShapePlots({ t, outs, i, n, rowsBy, types, throws, unusual, moved, onCl
           <div className="sp-bar"><label className="sp-tog"><input type="checkbox" checked={others} onChange={(e) => setOthers(e.target.checked)} /> Show his other pitches</label></div>
           <div className="sp-grid">
             <Scatter title="Movement" sub="pitcher's view · inches" t={t} types={types} base={base} now={now} flag={unusual} flagText="Shape unusual" others={others}
-              pt={(r) => ({ x: r.hb, y: r.ivb })} unit="″" dp={1} xl={throws === "Right" ? ["◀ Glove side", "Arm side ▶"] : ["◀ Arm side", "Glove side ▶"]} yl="IVB" xName="HB" yName="IVB" minHalf={3} />
+              pt={(r) => ({ x: r.hb, y: r.ivb })} unit="″" dp={1} xl={throws === "Right" ? ["◀ Glove side", "Arm side ▶"] : ["◀ Arm side", "Glove side ▶"]} yl="IVB" xName="HB" yName="IVB" dom={[-25, 25, -25, 25]} step={5} />
             <Scatter title="Release point" sub="pitcher's view · feet" t={t} types={types} base={base} now={now} flag={moved} flagText="Release moved" others={others}
-              pt={(r) => { const q = releaseOf(r); return { x: q.side, y: q.height }; }} unit=" ft" dp={2} xl={["◀ 1B side", "3B side ▶"]} yl="Height" xName="side" yName="height" minHalf={0.2} />
+              pt={(r) => { const q = releaseOf(r); return { x: q.side, y: q.height }; }} unit=" ft" dp={2} xl={["◀ 1B side", "3B side ▶"]} yl="Height" xName="side" yName="height" dom={[-4, 4, 0, 8]} step={1} />
           </div>
-          <p className="hint">Each plot is zoomed to this pitch. Hollow dots = his normal; solid dots = this {one}. White ring = normal average, filled dot = this {one}'s average, arrow = the change.</p>
+          <p className="hint">Movement is a standard plot centered on 0,0; release is centered on the rubber. Hollow dots = his normal; solid dots = this {one}. White ring = normal average, filled dot = this {one}'s average, arrow = the change.</p>
         </>
       )}
     </div>
   );
 }
 
-function Scatter({ title, sub, t, types, base, now, flag, flagText, others, pt, unit, dp, xl, yl, xName, yName, minHalf }: {
+function Scatter({ title, sub, t, types, base, now, flag, flagText, others, pt, unit, dp, xl, yl, xName, yName, dom, step }: {
   title: string; sub: string; t: string; types: string[]; base: PitchRow[]; now: PitchRow[]; flag: boolean; flagText: string; others: boolean;
-  pt: (r: PitchRow) => Pt; unit: string; dp: number; xl: [string, string]; yl: string; xName: string; yName: string; minHalf: number;
+  pt: (r: PitchRow) => Pt; unit: string; dp: number; xl: [string, string]; yl: string; xName: string; yName: string;
+  dom: [number, number, number, number]; step: number;
 }) {
   const ok = (p: Pt) => Number.isFinite(p.x) && Number.isFinite(p.y);
   const bAll = base.map((r) => ({ r, p: pt(r) })).filter((x) => ok(x.p));
@@ -202,29 +203,31 @@ function Scatter({ title, sub, t, types, base, now, flag, flagText, others, pt, 
   const oth = others ? bAll.filter((x) => x.r.type !== t && types.includes(x.r.type)) : [];
   const mB = avg(bT), mN = avg(nT);
   const S = 300, P = 30;
-  const mine = [...bT, ...nT];
-  const xs = mine.map((p) => p.x).sort((a, b) => a - b), ys = mine.map((p) => p.y).sort((a, b) => a - b);
-  const q = (v: number[], f: number) => v[Math.min(v.length - 1, Math.max(0, Math.round(f * (v.length - 1))))];
-  const cx = (q(xs, 0.02) + q(xs, 0.98)) / 2, cy = (q(ys, 0.02) + q(ys, 0.98)) / 2;
-  const half = Math.max(q(xs, 0.98) - q(xs, 0.02), q(ys, 0.98) - q(ys, 0.02), 2 * minHalf) / 2 * 1.2;
-  const x0 = cx - half, x1 = cx + half, y0 = cy - half, y1 = cy + half;
+  const mine = [...bT, ...nT, ...oth.map((x) => x.p)];
+  let [x0, x1, y0, y1] = dom;
+  const grow = (lo: number, hi: number, vs: number[]) => [Math.min(lo, Math.floor(Math.min(...vs, lo) / step) * step), Math.max(hi, Math.ceil(Math.max(...vs, hi) / step) * step)];
+  [x0, x1] = grow(x0, x1, mine.map((p) => p.x)); [y0, y1] = grow(y0, y1, mine.map((p) => p.y));
+  const span = Math.max(x1 - x0, y1 - y0);
+  const cxD = (x0 + x1) / 2, cyD = (y0 + y1) / 2;
+  x0 = cxD - span / 2; x1 = cxD + span / 2; y0 = cyD - span / 2; y1 = cyD + span / 2;
   const X = (v: number) => P + ((v - x0) / (x1 - x0)) * (S - 2 * P), Y = (v: number) => S - P - ((v - y0) / (y1 - y0)) * (S - 2 * P);
+  const tk = (lo: number, hi: number) => { const out: number[] = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(6)); return out; };
+  const ticks = tk(x0, x1), yt = tk(y0, y1);
+  const lab = (v: number) => (Math.abs(v) < 1e-9 ? "0" : String(+v.toFixed(1)));
   const inb = (p: Pt) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
   const k = (S - 2 * P) / (x1 - x0);
   const col = pitchColor(t), hot = flag ? "#ffb300" : col;
   const dx = mN.x - mB.x, dy = mN.y - mB.y, far = Math.hypot(dx * k, dy * k) > 6;
   const sg = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(dp)}${unit}`;
   const id = `sp-ah-${title.replace(/\W/g, "")}-${t.replace(/\W/g, "")}`;
-  const ticks = [x0 + half * 0.25, cx, x1 - half * 0.25];
-  const yt = [y0 + half * 0.25, cy, y1 - half * 0.25];
   return (
     <figure className="chart sp-fig">
       <div className="sp-t"><b>{title}</b><span className="ars-sub">{sub}</span>{flag && <span className="sn-pill p-amb">{flagText}</span>}</div>
       <svg viewBox={`0 0 ${S} ${S + 14}`} role="img" aria-label={`${title}: ${t}, his normal vs this outing`}>
         <defs><marker id={id} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill={hot} /></marker></defs>
         <rect className="sp-bg" x={P} y={P} width={S - 2 * P} height={S - 2 * P} />
-        {ticks.map((v, j) => <g key={`x${j}`}><line className="sp-grid-l" x1={X(v)} x2={X(v)} y1={P} y2={S - P} /><text className="sp-tick" x={X(v)} y={S - P + 11} textAnchor="middle">{v.toFixed(dp === 1 ? 0 : 1)}</text></g>)}
-        {yt.map((v, j) => <g key={`y${j}`}><line className="sp-grid-l" x1={P} x2={S - P} y1={Y(v)} y2={Y(v)} /><text className="sp-tick" x={P - 3} y={Y(v) + 3} textAnchor="end">{v.toFixed(dp === 1 ? 0 : 1)}</text></g>)}
+        {ticks.map((v, j) => <g key={`x${j}`}><line className={Math.abs(v) < 1e-9 ? "sp-axis-l" : "sp-grid-l"} x1={X(v)} x2={X(v)} y1={P} y2={S - P} /><text className="sp-tick" x={X(v)} y={S - P + 11} textAnchor="middle">{lab(v)}</text></g>)}
+        {yt.map((v, j) => <g key={`y${j}`}><line className={Math.abs(v) < 1e-9 ? "sp-axis-l" : "sp-grid-l"} x1={P} x2={S - P} y1={Y(v)} y2={Y(v)} /><text className="sp-tick" x={P - 3} y={Y(v) + 3} textAnchor="end">{lab(v)}</text></g>)}
         <text className="mvmt-side" x={P} y={S + 10}>{xl[0]}</text>
         <text className="mvmt-side" x={S - P} y={S + 10} textAnchor="end">{xl[1]}</text>
         <text className="mvmt-side" x={P + 2} y={P - 8}>{yl} ▲</text>
@@ -272,7 +275,12 @@ function inSplit(r: PitchRow, s: Split) {
 function BeforeAfter({ t, outs, i, n, rowsBy }: { t: string; outs: Outing[]; i: number; n: number | null; rowsBy: Map<string, PitchRow[]> }) {
   const [split, setSplit] = useState<Split>("all");
   const s = flagStart(outs, i, t, n);
-  if (s == null) return null;
+  if (s == null) return (
+    <div className="sn-pr ba" style={{ borderTopColor: "#5f6f86" }}>
+      <div className="sn-pr-head"><div className="sec-title">{t}: before vs after a shape change</div></div>
+      <p className="hint">No shape or release flag for his {t.toLowerCase()} up to this outing, so there's no change to compare. When one is flagged, this shows shape and results before vs after it, by split.</p>
+    </div>
+  );
   const before = outs.slice(0, s).filter((o) => (o.byType[t]?.n ?? 0) >= 3);
   const bWin = n == null ? before : before.slice(-n);
   const after = outs.slice(s).filter((o) => (o.byType[t]?.n ?? 0) >= 3);
@@ -336,6 +344,10 @@ function BeforeAfter({ t, outs, i, n, rowsBy }: { t: string; outs: Outing[]; i: 
               </tbody>
             </table>
           </div>
+          {(() => {
+            const thin = res[0].n2 < 100 || res[1].n2 < 40 || after.length < 3;
+            return thin ? <p className="ba-caveat">Small sample: {res[0].n2} {t.toLowerCase()}s{split === "all" ? "" : ` in this split`}, {res[1].n2} swings, {after.length} outing{after.length === 1 ? "" : "s"} since the flag. Rates this thin swing a lot from chance; treat the After column as early.</p> : null;
+          })()}
           <p className="hint">Better or Worse only when CSW%, whiff% or hard-hit% moved by more than random variation would at these sample sizes (95%). {verdict?.[0] === "Too early to tell" && need != null ? `At this rate, about ${need.toLocaleString()} more ${t.toLowerCase()}s after the flag would settle CSW%.` : ""} Numbers in brackets are the pitches (or swings, balls in play) each rate is based on.</p>
         </>
       )}
