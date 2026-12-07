@@ -472,6 +472,11 @@ if MODE == "datefind":
                 print(f"   {n}: {len(df)} rows, WVU-pitcher rows {wv}, stadium {st}, date {dt}")
     sys.exit(0)
 
+if MODE in ("awrestate", "awrestate-dry"):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import awre_state
+    awre_state.run(upload=(MODE == "awrestate")); sys.exit(0)
+
 if MODE in ("paceref", "paceref-dry"):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import pace_ref

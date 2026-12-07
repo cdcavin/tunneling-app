@@ -323,6 +323,11 @@ export default {
       return r2 ?? json({ error: "No D1 count averages built yet." }, 404);
     }
 
+    if (pathname === "/data/awre_state.json") {
+      const r2 = await fromR2("awre_state.json.gz");
+      return r2 ?? json({ error: "No runner data built yet." }, 404);
+    }
+
     if (pathname === "/data/pace_ref.json") {
       const r2 = await fromR2("pace_ref.json.gz");
       return r2 ?? json({ error: "No D1 pace reference built yet." }, 404);
