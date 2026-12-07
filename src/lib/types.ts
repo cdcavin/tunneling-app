@@ -23,6 +23,7 @@ export interface PitchRow {
   ev?: number | null;     // exit velo, mph, balls in play
   outs?: number | null;   // outs before the pitch
   oop?: number | null;    // outs made on the play (Trackman OutsOnPlay; strikeouts are counted from result)
+  orec?: number | null;   // outs recorded from this pitch to the next one in the half-inning (Trackman Outs column; incl. pickoffs, caught stealing, dropped third strikes)
   coeffs: Coeffs;        // 9-parameter trajectory fit
   scrimmage?: boolean;   // scrimmage / private session (League "Team")
   pen?: boolean;         // bullpen pitch (Trackman practice mode), only loaded when the pen toggle is on

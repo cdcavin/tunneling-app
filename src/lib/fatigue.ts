@@ -229,8 +229,10 @@ export function efficiency(rs: PitchRow[]): Eff {
   const ended = [...pa.values()].filter((p) => p.some((r) => r.result));
   const resOf = (p: PitchRow[]) => p.find((r) => r.result)?.result ?? null;
   const ks = ended.filter((p) => resOf(p) === "K");
-  const exact = rs.some((r) => r.oop != null);
-  const outs = exact ? rs.reduce((a, r) => a + Math.max(0, r.oop ?? 0), 0) + ks.length : ended.filter((p) => resOf(p) === "Out").length + ks.length;
+  const rec = rs.some((r) => r.orec != null), exact = rec || rs.some((r) => r.oop != null);
+  const outs = rec ? rs.reduce((a, r) => a + Math.max(0, r.orec ?? 0), 0)
+    : exact ? rs.reduce((a, r) => a + Math.max(0, r.oop ?? 0), 0) + ks.filter((p) => !p.some((r) => (r.oop ?? 0) > 0 && r.result === "K")).length
+    : ended.filter((p) => resOf(p) === "Out").length + ks.length;
   const strikes = rs.filter((r) => isStrike(r.call ?? "")).length;
   return {
     pitches: rs.length, outs, outsExact: exact, ppo: outs ? rs.length / outs : null,

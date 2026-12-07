@@ -68,13 +68,14 @@ def run():
         for r in d["pitches"]:
             if not r.get("pen") and not r.get("scrimmage"): by[r["date"]].append(r)
         for date, rs in by.items():
-            exact = any(r.get("oop") is not None for r in rs)
-            outs = sum(max(0, r.get("oop") or 0) for r in rs) + sum(1 for r in rs if r.get("result") == "K") if exact else None
-            ours[date][key(d["name"].split()[-1])] = (outs, d["name"])
+            if any(r.get("orec") is not None for r in rs): outs = sum(max(0, r.get("orec") or 0) for r in rs)
+            elif any(r.get("oop") is not None for r in rs): outs = sum(max(0, r.get("oop") or 0) for r in rs) + sum(1 for r in rs if r.get("result") == "K" and not r.get("oop"))
+            else: outs = None
+            ours[date][key(d["name"].split()[-1])] = (outs, d["name"], len({r["game"] for r in rs}))
     links = box_links()
     print(f"{len(links)} box scores")
     match = miss = nobox = 0
-    bad = []
+    bad, skipped = [], []
     # Doubleheaders: two box scores on one date, and our rows are grouped by date, so a pitcher's official outs are summed over the day.
     per_day = defaultdict(lambda: defaultdict(int)); src = defaultdict(list)
     for u in links:
@@ -91,13 +92,15 @@ def run():
         for nm, off in box.items():
             k = key(nm.split(",")[0].split()[-1] if "," not in nm else nm.split(",")[0])
             if k not in ours[date]: continue
-            o, full = ours[date][k]
+            o, full, ng = ours[date][k]
             if o is None: continue
+            if ng > len(src[date]): skipped.append((date, full, f"{ng} games in our data, {len(src[date])} box score(s) found")); continue
             if o == off: match += 1
             else: miss += 1; bad.append((date, full, o, off, u))
     n = match + miss
     print(f"outings compared: {n} · exact match {match} ({match / n:.1%})" if n else "no outings compared")
     for b in bad[:40]: print("  MISMATCH", b[0], b[1], "ours", b[2], "box", b[3], b[4])
+    for sk in skipped: print("  SKIPPED", *sk)
     # what our rows say happened in each mismatched outing
     for b in bad[:20]:
         pid = next((p["id"] for p in idx["pitchers"] if p.get("team") == "WES_MOU" and p["name"] == b[1]), None)
@@ -106,4 +109,4 @@ def run():
         games = sorted({r["game"] for r in rs})
         ev = [(r.get("inning"), r.get("half"), r.get("pa"), r.get("result"), r.get("oop"), r.get("outs")) for r in rs if r.get("result") or r.get("oop")]
         print(f"  DETAIL {b[0]} {b[1]}: {len(rs)} pitches in games {games}; PA ends (inn, half, pa, result, outsOnPlay, outsBefore): {ev}")
-    put_json(s3, "checks/outs.json.gz", {"compared": n, "match": match, "mismatches": [dict(date=b[0], name=b[1], ours=b[2], box=b[3]) for b in bad]})
+    put_json(s3, "checks/outs.json.gz", {"compared": n, "match": match, "skipped": [dict(date=a, name=b, why=c) for a, b, c in skipped], "mismatches": [dict(date=b[0], name=b[1], ours=b[2], box=b[3]) for b in bad]})

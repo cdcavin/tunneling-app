@@ -112,8 +112,38 @@ def match_types(wv: pd.DataFrame, pool: pd.DataFrame | None = None) -> pd.DataFr
     return wv[wv.type.notna()]
 
 
+def outs_recorded(wv: pd.DataFrame) -> pd.Series:
+    """Outs the defense recorded from each pitch until the next pitch of the same half-inning, from Trackman's own Outs
+    column (outs before each pitch). That counts dropped third strikes (a K with no out), double plays, and runners
+    picked off or caught stealing between pitches, which is how the box score credits the pitcher on the mound.
+    The last pitch of a half-inning gets the rest of the 3 outs, unless it's the game's last half-inning (walk-off or
+    game over mid-inning), where the outs on that play are used."""
+    out = pd.Series(np.nan, index=wv.index)
+    o = pd.to_numeric(wv.get("Outs"), errors="coerce"); oop = pd.to_numeric(wv.get("OutsOnPlay"), errors="coerce").fillna(0)
+    k = wv.get("KorBB").astype(str).str.lower().eq("strikeout")
+    key = ["GameID", "Inning", "TopBottom"]
+    order = wv.assign(_o=o, _p=pd.to_numeric(wv.get("PAofInning"), errors="coerce"), _n=pd.to_numeric(wv.get("PitchofPA"), errors="coerce"),
+                      _t=wv.get("UTCDateTime").astype(str))
+    last_half = {}
+    for g, d in order.groupby("GameID"):
+        inn = pd.to_numeric(d.Inning, errors="coerce"); top = d.TopBottom.astype(str).str.lower().str.startswith("t")
+        last_half[g] = max(zip(inn.fillna(0), ~top))   # (inning, is_bottom) of the last half-inning in the file
+    for (g, i, tb), d in order.sort_values(["_t", "_p", "_n"]).groupby(key, sort=False):
+        idx = list(d.index); ob = d._o.tolist()
+        for j, ix in enumerate(idx):
+            if np.isnan(ob[j]): continue
+            if j + 1 < len(idx) and not np.isnan(ob[j + 1]):
+                out[ix] = max(0, ob[j + 1] - ob[j])
+            else:
+                final = (pd.to_numeric(pd.Series([i]), errors="coerce").fillna(0)[0], not str(tb).lower().startswith("t")) == last_half.get(g)
+                rec = oop[ix] + (1 if k[ix] and oop[ix] == 0 else 0)
+                out[ix] = max(0, min(3 - ob[j], rec)) if final else max(0, 3 - ob[j])
+    return out
+
+
 def finish(wv: pd.DataFrame) -> pd.DataFrame:
-    """Drop incomplete pitches; add count, result, ev; tidy strings."""
+    """Drop incomplete pitches; add count, result, ev, outs recorded; tidy strings."""
+    if "Outs" in wv.columns: wv = wv.assign(orec=outs_recorded(wv))
     df = wv.dropna(subset=NUM + ["type", "Pitcher"]).copy()
     df["Date"] = df["Date"].dt.strftime("%Y-%m-%d")
     df["count"] = pd.to_numeric(df.Balls, errors="coerce").astype("Int64").astype(str) + "-" + \
@@ -133,6 +163,6 @@ def rows(g: pd.DataFrame) -> list[dict]:
                  type=r.type, velo=round(r.RelSpeed, 1), ivb=round(r.InducedVertBreak, 1), hb=round(r.HorzBreak, 1),
                  spin=(round(float(r.SpinRate)) if pd.notna(r.SpinRate) else None), side=round(r.PlateLocSide, 3), height=round(r.PlateLocHeight, 3),
                  call=txt(r.PitchCall), result=txt(r.result), ev=fval(r.ev, 1),
-                outs=ival(getattr(r, "Outs", None)), oop=ival(getattr(r, "OutsOnPlay", None)),
+                outs=ival(getattr(r, "Outs", None)), oop=ival(getattr(r, "OutsOnPlay", None)), orec=ival(getattr(r, "orec", None)),
                  coeffs={k[len("PitchTrajectory"):]: round(getattr(r, k), 5) for k in TRAJ},
                  **({"scrimmage": True} if getattr(r, "scrimmage", False) is True else {})) for r in g.itertuples()]

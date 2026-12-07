@@ -391,6 +391,13 @@ def run(open_ftp, upload=False, full=False):
             else: added_by_season[r["season"]] += 1
             keep[str(r["id"])] = r
         pitches = sorted(keep.values(), key=lambda r: (r["date"], str(r["game"]), r.get("inning") or 0, r.get("pa") or 0, r.get("pitchNo") or 0))
+        # A session logged into a game file that isn't game action (e.g. 470 pitches, no PA ever ending): not an outing.
+        per_game = defaultdict(list)
+        for r in pitches: per_game[str(r["game"])].append(r)
+        junk = {g for g, rs in per_game.items() if len(rs) > 120 and not any(r.get("result") for r in rs)}
+        if junk:
+            print(f"  {pid}: dropped {sum(len(per_game[g]) for g in junk)} pitches from non-game sessions {sorted(junk)}")
+            pitches = [r for r in pitches if str(r["game"]) not in junk]
         g = built[built.id == pid] if len(built) else pd.DataFrame()
         name = old["name"] if old else g.Pitcher.iloc[0]
         throws = old["throws"] if old else (g.PitcherThrows.dropna().mode().iloc[0] if g.PitcherThrows.notna().any() else "Right")
