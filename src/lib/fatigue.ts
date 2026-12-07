@@ -16,20 +16,26 @@ export { mean, median };
 export const FRESH = 25;   // "fresh" = his first 25 pitches of an outing
 export const BIN = 15;     // the outing is read in stretches of 15 pitches
 export type DriftKind = "shape" | "delivery";
-export interface Feat { key: string; label: string; unit: string; dp: number; get: (r: PitchRow) => number | null; circ?: boolean }
+/**
+ * floor: the smallest change that matters on the field. A difference smaller than this counts as no change at all, however
+ * many pitches back it up, so normal wobble never flags. Anything bigger is judged by the part beyond the floor.
+ */
+export interface Feat { key: string; label: string; unit: string; dp: number; get: (r: PitchRow) => number | null; circ?: boolean; floor: number }
+/** A type needs this many pitches in a stretch to be read at all (2-3 pitches is one mis-tag away from nonsense). */
+export const MIN_TYPE = 4;
 const axisOf = (r: PitchRow) => spinProfile(r.coeffs, r.spin)?.axisDeg ?? null;
 export const FEATS: Record<DriftKind, Feat[]> = {
   shape: [
-    { key: "ivb", label: "IVB", unit: "in", dp: 1, get: (r) => r.ivb },
-    { key: "hb", label: "HB", unit: "in", dp: 1, get: (r) => r.hb },
-    { key: "axis", label: "Spin axis", unit: "°", dp: 0, get: axisOf, circ: true },
+    { key: "ivb", label: "IVB", unit: "in", dp: 1, get: (r) => r.ivb, floor: 2 },
+    { key: "hb", label: "HB", unit: "in", dp: 1, get: (r) => r.hb, floor: 2 },
+    { key: "axis", label: "Spin axis", unit: "°", dp: 0, get: axisOf, circ: true, floor: 15 },
   ],
   delivery: [
-    { key: "velo", label: "Velo", unit: "mph", dp: 1, get: (r) => r.velo },
-    { key: "relH", label: "Rel. height", unit: "ft", dp: 2, get: (r) => releaseOf(r).height },
-    { key: "relS", label: "Rel. side", unit: "ft", dp: 2, get: (r) => releaseOf(r).side },
-    { key: "ext", label: "Extension", unit: "ft", dp: 2, get: (r) => releaseOf(r).extension },
-    { key: "spin", label: "Spin", unit: "rpm", dp: 0, get: (r) => r.spin },
+    { key: "velo", label: "Velo", unit: "mph", dp: 1, get: (r) => r.velo, floor: 1 },
+    { key: "relH", label: "Rel. height", unit: "ft", dp: 2, get: (r) => releaseOf(r).height, floor: 0.15 },
+    { key: "relS", label: "Rel. side", unit: "ft", dp: 2, get: (r) => releaseOf(r).side, floor: 0.15 },
+    { key: "ext", label: "Extension", unit: "ft", dp: 2, get: (r) => releaseOf(r).extension, floor: 0.2 },
+    { key: "spin", label: "Spin", unit: "rpm", dp: 0, get: (r) => r.spin, floor: 100 },
   ],
 };
 const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
@@ -114,15 +120,22 @@ export function driftOuting(rs: PitchRow[], all: PitchRow[][], kind: DriftKind, 
     const parts: DriftPart[] = [];
     for (const [t, base] of bases) {
       const v = vecs(part.filter((r) => r.type === t), fs);
-      if (v.length < 2) continue;
-      const m = centerOf(v, fs), d = diff(m, base.c, fs);
-      const M = base.S.map((row, i) => row.map((x, j) => x / v.length + (ref === "usual" ? base.B[i][j] : 0)));
+      if (v.length < MIN_TYPE) continue;
+      // trimmed: with 6+ pitches, the single pitch furthest from his usual is left out (a mis-tag or one yanked pitch)
+      let vv = v;
+      if (v.length >= 6) {
+        const far = v.map((x) => diff(x, base.c, fs).reduce((a, y, j) => a + (y / base.sd[j]) ** 2, 0));
+        const drop = far.indexOf(Math.max(...far)); vv = v.filter((_, i) => i !== drop);
+      }
+      const m = centerOf(vv, fs), raw = diff(m, base.c, fs);
+      const d = raw.map((x, j) => Math.sign(x) * Math.max(0, Math.abs(x) - fs[j].floor));
+      const M = base.S.map((row, i) => row.map((x, j) => x / vv.length + (ref === "usual" ? base.B[i][j] : 0)));
       const Mi = inv(M);
       if (!Mi) continue;
       let q = 0; for (let i = 0; i < fs.length; i++) for (let j = 0; j < fs.length; j++) q += d[i] * Mi[i][j] * d[j];
       D += q; df += fs.length; n += v.length;
-      parts.push({ type: t, n: v.length, d, z: d.map((x, j) => x / Math.sqrt(M[j][j])) });
-      d.forEach((x, j) => { const s = Math.abs(x) / Math.sqrt(M[j][j]); if (s > bestAbs) { bestAbs = s; best = { key: fs[j].key, label: fs[j].label, unit: fs[j].unit, dp: fs[j].dp, d: x, type: t }; } });
+      parts.push({ type: t, n: vv.length, d: raw, z: d.map((x, j) => x / Math.sqrt(M[j][j])) });
+      d.forEach((x, j) => { const s = Math.abs(x) / Math.sqrt(M[j][j]); if (s > bestAbs) { bestAbs = s; best = { key: fs[j].key, label: fs[j].label, unit: fs[j].unit, dp: fs[j].dp, d: raw[j], type: t }; } });
     }
     if (df) bins.push({ b, from: b * BIN + 1, to: Math.min(seq.length, (b + 1) * BIN), z: chiZ(D, df), n, driver: best, parts });
   }

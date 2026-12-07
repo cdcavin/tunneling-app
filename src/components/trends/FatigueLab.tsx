@@ -8,7 +8,7 @@ import { loadWvu, staffFresh } from "../../lib/wvuStaff";
 import FatigueChecks from "./FatigueChecks";
 import type { Pitcher, PitcherSummary } from "../../lib/types";
 import {
-  BIN, FEATS, FRESH, Z975, type Feat, declineOnset, driftOuting, efficiency, freshScores, mean, phi, pickNull, median, missesOf, paceOf, primaryFb, quant,
+  BIN, FEATS, FRESH, MIN_TYPE, Z975, type Feat, declineOnset, driftOuting, efficiency, freshScores, mean, phi, pickNull, median, missesOf, paceOf, primaryFb, quant,
   type DriftKind, type DriftOuting, type Miss, type StateMap,
 } from "../../lib/fatigue";
 
@@ -170,10 +170,12 @@ function DriftCard({ title, sub, d, kind, n }: { title: string; sub: string; d: 
       </svg>
       <p className="hint fz-read">{h ? <>Pitches {h.from}–{h.to}: more unusual than {(phi(h.z) * 100).toFixed(phi(h.z) > 0.99 ? 1 : 0)}% of his fresh stretches ({h.n} pitches).</> : "Hover a point for its percentile."}</p>
       <WhatMoved d={d} fs={fs} types={types} />
+      <div className="sp-key">{types.map((t) => <span key={t}><i style={{ background: pitchColor(t) }} />{t}</span>)}<span className="dim">band = smallest change that counts</span></div>
       <div className="fz-mini-grid">
         {fs.map((f, j) => <MiniTrend key={f.key} f={f} j={j} d={d} types={types} hov={hov} />)}
       </div>
-      <p className="hint">Top: how unusual each stretch is overall, as a percentile of his fresh stretches (pitches 1–30 of every other outing in this range, read the same way) (all pitch types at once, allowing for how much {kind === "shape" ? "IVB, HB and spin axis" : "velo, release, extension and spin"} normally move together and from one outing to the next). Small charts: each number's change from fresh by stretch, in its own units, one line per pitch; the band is his normal stretch-to-stretch wobble for his main pitch, so a line outside it is a real change. Drifting = two stretches in a row past the 97.5th percentile. Past it from pitch 1 means the day started off his usual; switch to "vs today's first 25" to read fatigue alone.</p>
+      <p className="hint">A change counts only if it's past both lines: bigger than his normal wobble for that many pitches, and bigger than {fs.map((f) => `${f.floor}${f.unit === "°" ? "°" : ` ${f.unit}`} ${f.label.toLowerCase()}`).join(", ")}. A pitch type needs {MIN_TYPE}+ pitches in a stretch to be read, and with 6+ its single strangest pitch is left out.</p>
+      <p className="hint">Top: how unusual each stretch is overall, as a percentile of his fresh stretches (pitches 1–30 of every other outing in this range, read the same way) (all pitch types at once, allowing for how much {kind === "shape" ? "IVB, HB and spin axis" : "velo, release, extension and spin"} normally move together and from one outing to the next). Small charts: each number's change from fresh by stretch, in its own units, one line per pitch type; inside the band is too small to matter. Drifting = two stretches in a row past the 97.5th percentile. Past it from pitch 1 means the day started off his usual; switch to "vs today's first 25" to read fatigue alone.</p>
     </section>
   );
 }
@@ -181,7 +183,7 @@ function DriftCard({ title, sub, d, kind, n }: { title: string; sub: string; d: 
 /** The few biggest, clearest changes in the outing, in words. */
 function WhatMoved({ d, fs, types }: { d: DriftOuting; fs: Feat[]; types: string[] }) {
   const items: { t: string; f: Feat; v: number; z: number; from: number; to: number }[] = [];
-  for (const b of d.bins.slice(1)) for (const p of b.parts) fs.forEach((f, j) => { if (Math.abs(p.z[j]) >= 2) items.push({ t: p.type, f, v: p.d[j], z: p.z[j], from: b.from, to: b.to }); });
+  for (const b of d.bins.slice(1)) for (const p of b.parts) fs.forEach((f, j) => { if (Math.abs(p.z[j]) >= 2 && Math.abs(p.d[j]) > f.floor) items.push({ t: p.type, f, v: p.d[j], z: p.z[j], from: b.from, to: b.to }); });
   // keep the strongest stretch per pitch x stat
   const best = new Map<string, (typeof items)[number]>();
   for (const it of items) { const k = `${it.t}|${it.f.key}`; const o = best.get(k); if (!o || Math.abs(it.z) > Math.abs(o.z)) best.set(k, it); }
@@ -191,7 +193,7 @@ function WhatMoved({ d, fs, types }: { d: DriftOuting; fs: Feat[]; types: string
     <div className="fz-moved">
       <b>What moved most</b>
       {top.length ? <ul>{top.map((it) => <li key={`${it.t}${it.f.key}`}><i className="cmd-dotkey" style={{ background: pitchColor(it.t) }} />{it.t} {it.f.label.toLowerCase()} {sgn(it.v, it.f.dp)}{it.f.unit === "°" ? "°" : ` ${it.f.unit}`} vs fresh in pitches {it.from}–{it.to} <span className="dim">({Math.abs(it.z) >= 3 ? "big" : "clear"} change)</span></li>)}</ul>
-        : <p className="hint">Nothing moved more than his normal stretch-to-stretch wobble after the first 15 pitches.</p>}
+        : <p className="hint">Nothing moved past both his normal wobble and the smallest change that matters (below) after the first 15 pitches.</p>}
     </div>
   );
 }
@@ -200,8 +202,8 @@ function MiniTrend({ f, j, d, types, hov }: { f: Feat; j: number; d: DriftOuting
   const W = 240, H = 120, L = 34, R = 6, T = 16, B = 18;
   const pts = types.map((t) => ({ t, v: d.bins.map((b) => { const p = b.parts.find((q) => q.type === t); return p ? p.d[j] : null; }) }));
   const main = types.map((t) => ({ t, n: d.bins.reduce((a, b) => a + (b.parts.find((q) => q.type === t)?.n ?? 0), 0) })).sort((a, b) => b.n - a.n)[0]?.t;
-  const sds = d.bins.flatMap((b) => b.parts.filter((p) => p.type === main && Math.abs(p.z[j]) > 1e-6).map((p) => Math.abs(p.d[j] / p.z[j])));
-  const band = sds.length ? sds.reduce((a, x) => a + x, 0) / sds.length : 0;
+  void main;
+  const band = f.floor;
   const vals = pts.flatMap((p) => p.v.filter((x): x is number => x != null));
   const m = Math.max(band * 1.3, ...vals.map(Math.abs), 1e-3) * 1.1;
   const x = (i: number) => L + ((i + 0.5) / d.bins.length) * (W - L - R), y = (v: number) => T + (1 - (v + m) / (2 * m)) * (H - T - B);
@@ -215,7 +217,7 @@ function MiniTrend({ f, j, d, types, hov }: { f: Feat; j: number; d: DriftOuting
         {hov != null && <line x1={x(hov)} x2={x(hov)} y1={T} y2={H - B} className="fz-mid" />}
         {pts.map(({ t, v }) => <path key={t} d={v.map((q, i) => (q == null ? "" : `${i && v[i - 1] != null ? "L" : "M"}${x(i)},${y(q)}`)).join("")} fill="none" stroke={pitchColor(t)} strokeWidth={1.8} />)}
         {pts.map(({ t, v }) => v.map((q, i) => q != null && <circle key={`${t}${i}`} cx={x(i)} cy={y(q)} r={2} fill={pitchColor(t)} />))}
-        {d.bins.map((b, i) => (i === 0 || i === d.bins.length - 1 || i % 2 === 0) && <text key={i} x={x(i)} y={H - 5} className="tc-tick" textAnchor="middle">{b.from}</text>)}
+        {d.bins.map((b, i) => (d.bins.length <= 5 || i % 2 === 0 || i === d.bins.length - 1) && <text key={i} x={x(i)} y={H - 5} className="tc-tick" textAnchor="middle">{b.from}–{b.to}</text>)}
       </svg>
     </figure>
   );
