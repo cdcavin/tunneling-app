@@ -3,7 +3,7 @@ import type { Pitcher, PitcherSummary, PitchRow } from "../../lib/types";
 import type { Pin } from "../../lib/trends";
 import { WVU_CODES } from "../../lib/pairs";
 import { loadWvu } from "../../lib/wvuStaff";
-import { Z975, driftOuting, freshScores, inOrder, median, type StateMap } from "../../lib/fatigue";
+import { Z975, driftOuting, freshScores, inOrder, median, pickNull, type StateMap } from "../../lib/fatigue";
 
 /**
  * Cross-checks for the Fatigue tab, run on every WVU pitcher:
@@ -33,11 +33,14 @@ export default function FatigueChecks({ staff, st }: { staff: PitcherSummary[]; 
     const drift = { shape: { early: 0, earlyN: 0, all: 0, allN: 0 }, delivery: { early: 0, earlyN: 0, all: 0, allN: 0 } };
     const diffs: number[] = [];
     const pinRows: { who: string; date: string; kind: string; hit: boolean }[] = [];
+    const staffN = { shape: new Map<string, number[]>(), delivery: new Map<string, number[]>() };
+    for (const p of all) { const gs0 = games(p); staffN.shape.set(p.id, freshScores(gs0, "shape", "usual").flat()); staffN.delivery.set(p.id, freshScores(gs0, "delivery", "usual").flat()); }
+    const rest = (k: "shape" | "delivery", id: string) => [...staffN[k].entries()].filter(([x]) => x !== id).flatMap(([, v]) => v);
     for (const p of all) {
       const gs = games(p);
       // Leave-one-out: each outing is judged against the fresh stretches of his other outings only.
       const nS = freshScores(gs, "shape", "usual"), nD = freshScores(gs, "delivery", "usual");
-      const reads = gs.map((rs, j) => ({ rs, shape: driftOuting(rs, gs, "shape", "usual", nS.filter((_, i) => i !== j).flat()), delivery: driftOuting(rs, gs, "delivery", "usual", nD.filter((_, i) => i !== j).flat()) }));
+      const reads = gs.map((rs, j) => ({ rs, shape: driftOuting(rs, gs, "shape", "usual", pickNull(nS.filter((_, i) => i !== j).flat(), rest("shape", p.id))), delivery: driftOuting(rs, gs, "delivery", "usual", pickNull(nD.filter((_, i) => i !== j).flat(), rest("delivery", p.id))) }));
       for (const r of reads) for (const k of ["shape", "delivery"] as const) r[k].bins.forEach((b, i) => {
         drift[k].allN++; if (b.z > Z975) drift[k].all++;
         if (i < 2) { drift[k].earlyN++; if (b.z > Z975) drift[k].early++; }

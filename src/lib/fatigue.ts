@@ -145,6 +145,15 @@ export const MIN_NULL = 20;
 export function freshScores(all: PitchRow[][], kind: DriftKind, ref: "usual" | "today"): number[][] {
   return all.map((rs) => driftOuting(rs, all, kind, ref).bins.slice(0, 2).map((b) => b.z));
 }
+/** His own fresh stretches when he has enough (40+); otherwise topped up with the rest of the staff's. */
+export const pickNull = (own: number[], staff: number[]) => (own.length >= 40 ? own : own.concat(staff));
+/** Game outings (20+ pitches) for each pitcher, in date order. */
+export function gameOutings(pitches: PitchRow[]) {
+  const g = new Map<string, PitchRow[]>();
+  for (const r of pitches) { if (r.pen) continue; const k = `${r.date}|${r.opponent}`; const a = g.get(k); if (a) a.push(r); else g.set(k, [r]); }
+  return [...g.values()].filter((rs) => rs.length >= 20).sort((a, b) => a[0].date.localeCompare(b[0].date));
+}
+
 /** Normal quantile (Acklam's approximation). */
 export function phiInv(p: number) {
   const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];

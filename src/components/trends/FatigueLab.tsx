@@ -4,11 +4,11 @@ import { shortDate, type Outing } from "../../lib/trends";
 import { pitchColor } from "../../lib/pitchColors";
 import { useCalls } from "../../lib/calls";
 import { WVU_CODES } from "../../lib/pairs";
-import { loadWvu } from "../../lib/wvuStaff";
+import { loadWvu, staffFresh } from "../../lib/wvuStaff";
 import FatigueChecks from "./FatigueChecks";
 import type { Pitcher, PitcherSummary } from "../../lib/types";
 import {
-  BIN, FEATS, FRESH, Z975, declineOnset, driftOuting, efficiency, freshScores, mean, phi, median, missesOf, paceOf, primaryFb, quant,
+  BIN, FEATS, FRESH, Z975, declineOnset, driftOuting, efficiency, freshScores, mean, phi, pickNull, median, missesOf, paceOf, primaryFb, quant,
   type DriftKind, type DriftOuting, type Miss, type StateMap,
 } from "../../lib/fatigue";
 
@@ -57,9 +57,17 @@ export default function FatigueLab({ gameOuts, rowsBy, staff, pid, range }: Prop
     for (const k of ["shape", "delivery"] as const) m[k] = freshScores(allRows, k, ref);
     return m;
   }, [allRows, ref]);
-  const nullOthers = (k: "shape" | "delivery") => nullOf[k].filter((_, i) => allRows[i] !== rows).flat();
-  const shape = useMemo(() => (cur ? driftOuting(rows, allRows, "shape", ref, nullOthers("shape")) : null), [cur, rows, allRows, ref, nullOf]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const deliv = useMemo(() => (cur ? driftOuting(rows, allRows, "delivery", ref, nullOthers("delivery")) : null), [cur, rows, allRows, ref, nullOf]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const [staffNull, setStaffNull] = useState<Record<string, number[]>>({});
+  useEffect(() => {
+    let alive = true;
+    const wvu = staff.filter((p) => p.team && WVU_CODES.has(p.team));
+    Promise.all((["shape", "delivery"] as const).flatMap((k) => (["usual", "today"] as const).map((r) => staffFresh(wvu, k, r).then((m) => [`${k}|${r}`, [...m.entries()].filter(([id]) => id !== pid).flatMap(([, v]) => v)] as const))))
+      .then((xs) => alive && setStaffNull(Object.fromEntries(xs)));
+    return () => { alive = false; };
+  }, [staff, pid]);
+  const nullOthers = (k: "shape" | "delivery", r: "usual" | "today" = ref) => pickNull((r === ref ? nullOf[k] : []).filter((_, i) => allRows[i] !== rows).flat(), staffNull[`${k}|${r}`] ?? []);
+  const shape = useMemo(() => (cur ? driftOuting(rows, allRows, "shape", ref, nullOthers("shape")) : null), [cur, rows, allRows, ref, nullOf, staffNull]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const deliv = useMemo(() => (cur ? driftOuting(rows, allRows, "delivery", ref, nullOthers("delivery")) : null), [cur, rows, allRows, ref, nullOf, staffNull]);   // eslint-disable-line react-hooks/exhaustive-deps
   const fb = useMemo(() => primaryFb(rows) ?? primaryFb(allRows.flat()), [rows, allRows]);
   const dec = useMemo(() => (cur && fb ? declineOnset(rows, fb) : null), [cur, rows, fb]);
   const per = useMemo(() => outs.map((o, i) => {
@@ -68,7 +76,7 @@ export default function FatigueLab({ gameOuts, rowsBy, staff, pid, range }: Prop
     return { o, pace, ps, med, e, spo: med != null && e.ppo != null ? med * e.ppo : null };
   }), [outs, allRows, st]);
   const nullU = useMemo(() => ({ shape: freshScores(allRows, "shape", "usual"), delivery: freshScores(allRows, "delivery", "usual") }), [allRows]);
-  const onsets = useMemo(() => outs.map((o, i) => ({ o, shape: driftOuting(allRows[i], allRows, "shape", "usual", nullU.shape.filter((_, j) => j !== i).flat()).onset, deliv: driftOuting(allRows[i], allRows, "delivery", "usual", nullU.delivery.filter((_, j) => j !== i).flat()).onset, velo: (() => { const f = primaryFb(allRows[i]); return f ? declineOnset(allRows[i], f)?.at ?? null : null; })() })), [outs, allRows, fb]);
+  const onsets = useMemo(() => outs.map((o, i) => ({ o, shape: driftOuting(allRows[i], allRows, "shape", "usual", pickNull(nullU.shape.filter((_, j) => j !== i).flat(), staffNull["shape|usual"] ?? [])).onset, deliv: driftOuting(allRows[i], allRows, "delivery", "usual", pickNull(nullU.delivery.filter((_, j) => j !== i).flat(), staffNull["delivery|usual"] ?? [])).onset, velo: (() => { const f = primaryFb(allRows[i]); return f ? declineOnset(allRows[i], f)?.at ?? null : null; })() })), [outs, allRows, fb, staffNull]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!cur) return <section className="card tr-sec"><div className="sec-title">Fatigue</div><p className="hint">No game outings with 10+ pitches in this range.</p></section>;
   const ci = outs.indexOf(cur), pc = per[ci];
