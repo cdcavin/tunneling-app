@@ -13,7 +13,7 @@ import { SCHEDULE, useTeam, type HRow } from "../../lib/hitters";
  * The park drawn from above with today's wind on it, where fly balls land in this air and wind vs the lab
  * (indoors in Morgantown, no wind), and his pitch shapes in this air vs the lab.
  */
-export interface Air { rho: number; windMph: number | null; windFromDeg: number | null; label: string }
+export interface Air { rho: number; windMph: number | null; windFromDeg: number | null; label: string; steady?: number | null }
 const sg = (v: number, d = 0) => (Number.isFinite(v) ? `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(d)}` : "—");
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const comp = (deg: number) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
@@ -75,12 +75,15 @@ function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "
   const grass = Array.from({ length: 91 }, (_, i) => -45 + i).map((a) => P(95 + 60 * Math.cos((a * Math.PI) / 180) ** 2, a));
   const windOk = air.windMph != null && air.windFromDeg != null;
   const rel = windOk && d.bearing != null ? ((air.windFromDeg! + 180 - d.bearing + 540) % 360) - 180 : null;   // where it blows toward, ° from dead center
-  const windText = !windOk ? "No wind in these conditions (typical-month air has speed only, no direction)"
-    : air.windMph! < 3 ? `Calm (${Math.round(air.windMph!)} mph)`
+  const typ = air.steady != null;
+  const pre = typ ? "Typical: " : "";
+  const post = typ ? ` (prevailing; the wind points this way ${Math.round(100 * (air.steady ?? 0))}% as much as it blows overall${(air.steady ?? 0) < 0.3 ? ", so it varies a lot day to day" : ""})` : "";
+  const windText = !windOk ? "No wind data for these conditions"
+    : pre + (air.windMph! < 3 ? `Calm (${Math.round(air.windMph!)} mph)`
     : rel == null ? `${Math.round(air.windMph!)} mph from the ${comp(air.windFromDeg!)} (park orientation not on file, so not drawn on the field)`
     : Math.abs(rel) <= 60 ? `${Math.round(air.windMph!)} mph blowing out to ${FIELD(rel)}`
     : Math.abs(rel) >= 120 ? `${Math.round(air.windMph!)} mph blowing in from ${FIELD(rel > 0 ? rel - 180 : rel + 180)}`
-    : `${Math.round(air.windMph!)} mph across, ${rel > 0 ? "left to right" : "right to left"}`;
+    : `${Math.round(air.windMph!)} mph across, ${rel > 0 ? "left to right" : "right to left"}`) + post;
 
   const generic = useMemo(() => [-40, -20, 0, 20, 40].map((ang) => {
     const lab = 400, here = 400 * carryFt(air.rho, 100, 28, 2200, tail(air, d.bearing, ang)) / carryFt(LAB_AIR, 100, 28, 2200, 0);

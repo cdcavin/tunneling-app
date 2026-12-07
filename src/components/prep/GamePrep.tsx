@@ -15,7 +15,7 @@ import ParkView, { type Air } from "./ParkView";
 import { DIMS } from "../../lib/parkDims";
 
 /** Typical game-time air by month at each Big 12 park (pipeline/park_climate.py, served at /data/parks_climate.json). */
-interface ClimMonth { tempF: number; rh: number; hPa: number; windMph: number; rho: number }
+interface ClimMonth { tempF: number; rh: number; hPa: number; windMph: number; rho: number; windFromDeg?: number; windSteady?: number; windPrevMph?: number }
 interface Climate { parks: Record<string, { team: string; elevationM?: number; months: Record<string, ClimMonth> }> }
 let climP: Promise<Climate> | null = null;
 function useClimate() {
@@ -103,7 +103,8 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
     if (Number.isFinite(ms)) setTime(new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" }));
   };
   const airInfo: Air | null = air == null ? null : src === "typical" || !wx
-    ? { rho: air, windMph: null, windFromDeg: null, label: `typical ${new Date(2026, Number(month) - 1, 1).toLocaleString("en-US", { month: "long" })} air` }
+    ? { rho: air, windMph: typical?.windPrevMph ?? null, windFromDeg: typical?.windFromDeg ?? null, steady: typical?.windSteady ?? null,
+        label: `typical ${new Date(2026, Number(month) - 1, 1).toLocaleString("en-US", { month: "long" })} at this park${typical ? ` (${Math.round(typical.tempF)}°F)` : ""}` }
     : { rho: air, windMph: wx.windMph, windFromDeg: wx.windFromDeg, label: `${src === "past" ? "that game's" : "forecast"} ${Math.round(wx.tempF)}°F, ${Math.round(wx.windMph)} mph ${compass(wx.windFromDeg)}` };
 
   const gameControls = (
@@ -163,8 +164,8 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
               <div><b>{sg((wx.airDensity / baseAir - 1) * 100)}%</b><span>air density vs {baseLabel}</span></div>
             </div>
           ) : typical ? (
-            <p className="hint">No forecast for that hour ({wxErr ?? "loading"}). Using {PARKS[park]?.name}'s typical game-time air for this month: {Math.round(typical.tempF)}°F, {Math.round(typical.rh)}% humidity, air {sg((typical.rho / baseAir - 1) * 100)}% vs {baseLabel}.</p>
-          ) : <p className="hint">{wxErr ? `No forecast for that hour (${wxErr}), and no typical weather on file for this park.` : "Loading the forecast…"}</p>}
+            <p className="hint">{src === "typical" ? "Typical weather." : `No forecast for that date (${wxErr && /400|404/.test(wxErr) ? "forecasts only reach about 16 days out" : wxErr ?? "loading"}).`} Using {PARKS[park]?.name}'s typical game-time air for this month: {Math.round(typical.tempF)}°F, {Math.round(typical.rh)}% humidity, air {sg((typical.rho / baseAir - 1) * 100)}% vs {baseLabel}.</p>
+          ) : <p className="hint">{wxErr ? `No forecast for that date (forecasts only reach about 16 days out), and no typical weather on file for this park yet.` : "Loading the forecast…"}</p>}
         </section>
 
         <ParkView park={park} air={airInfo} rows={rows} types={lines.map((l) => l.type)} />
