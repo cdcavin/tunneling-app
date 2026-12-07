@@ -83,7 +83,7 @@ function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "
     : `${Math.round(air.windMph!)} mph across, ${rel > 0 ? "left to right" : "right to left"}`;
 
   const generic = useMemo(() => [-40, -20, 0, 20, 40].map((ang) => {
-    const lab = carryFt(LAB_AIR, 100, 28, 2200, 0), here = carryFt(air.rho, 100, 28, 2200, tail(air, d.bearing, ang));
+    const lab = 400, here = 400 * carryFt(air.rho, 100, 28, 2200, tail(air, d.bearing, ang)) / carryFt(LAB_AIR, 100, 28, 2200, 0);
     return { ang, lab, here, fence: fenceAt(d, ang) };
   }), [air, d]);
   const hit = useMemo(() => balls.map((r) => {
@@ -130,7 +130,7 @@ function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "
         ) : (
           <div className="sn-tile"><span>Home runs in his fly balls</span><b>{hr0} → {hr1}</b><em className="dim">{hit.length} fly balls; red = out in this air and wind</em></div>
         )}
-        <p className="hint">{mode === "generic" ? "A 100 mph, 28° fly ball (about 2,200 rpm of backspin) to each part of the park: white ring = where it lands in the lab, gold = here, with this air and wind." : "Each fly ball he's hit (10°+ launch, Trackman), from where it actually landed (faint) to where it lands in this air and wind (gold, red = clears the fence). His real distance is scaled by the physics ratio, so it assumes his original game had lab-like air."} Wind is the forecast at 10 m, along each ball's line; crosswind is left out. {d.unknown ? d.note : d.note ?? ""}{!d.walls ? " Walls drawn at 10 ft (not published)." : d.walls.note ? ` Walls: ${d.walls.note}.` : ""} Lab = indoors in Morgantown, {LAB_TEMP_F}°F, {LAB_RH}% humidity, no wind.</p>
+        <p className="hint">{mode === "generic" ? "A fly ball that carries 400 ft in the lab, hit to each part of the park: white ring = 400 ft, gold = where the same ball lands here, with this air and wind (physics ratio for a 100 mph, 28°, 2,200 rpm drive)." : "Each fly ball he's hit (10°+ launch, Trackman), from where it actually landed (faint) to where it lands in this air and wind (gold, red = clears the fence). His real distance is scaled by the physics ratio, so it assumes his original game had lab-like air."} Wind is the forecast at 10 m, along each ball's line; crosswind is left out. {d.unknown ? d.note : d.note ?? ""}{!d.walls ? " Walls drawn at 10 ft (not published)." : d.walls.note ? ` Walls: ${d.walls.note}.` : ""} Lab = indoors in Morgantown, {LAB_TEMP_F}°F, {LAB_RH}% humidity, no wind.</p>
       </div>
     </div>
   );
