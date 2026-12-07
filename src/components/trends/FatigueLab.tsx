@@ -8,7 +8,7 @@ import { loadWvu, staffFresh } from "../../lib/wvuStaff";
 import FatigueChecks from "./FatigueChecks";
 import type { Pitcher, PitcherSummary } from "../../lib/types";
 import {
-  BIN, FEATS, FRESH, Z975, declineOnset, driftOuting, efficiency, freshScores, mean, phi, pickNull, median, missesOf, paceOf, primaryFb, quant,
+  BIN, FEATS, FRESH, Z975, type Feat, declineOnset, driftOuting, efficiency, freshScores, mean, phi, pickNull, median, missesOf, paceOf, primaryFb, quant,
   type DriftKind, type DriftOuting, type Miss, type StateMap,
 } from "../../lib/fatigue";
 
@@ -169,19 +169,55 @@ function DriftCard({ title, sub, d, kind, n }: { title: string; sub: string; d: 
         <text className="tc-tick" x={(L + W - R) / 2} y={H - 3} textAnchor="middle">pitch count ({n} total)</text>
       </svg>
       <p className="hint fz-read">{h ? <>Pitches {h.from}–{h.to}: more unusual than {(phi(h.z) * 100).toFixed(phi(h.z) > 0.99 ? 1 : 0)}% of his fresh stretches ({h.n} pitches).</> : "Hover a point for its percentile."}</p>
-      <div className="ars-table-wrap">
-        <table className="ars-table fz-t fz-drift">
-          <thead><tr><th>Change vs fresh</th>{d.bins.map((b, i) => <th key={i} className={hov === i ? "is-on" : ""}>{b.from}–{b.to}</th>)}</tr></thead>
-          <tbody>{types.flatMap((t) => fs.map((f, j) => (
-            <tr key={`${t}${f.key}`}>
-              <td>{j === 0 ? <><i className="cmd-dotkey" style={{ background: pitchColor(t) }} />{t} </> : <span className="fz-ind" />}{f.label} <span className="dim">{f.unit}</span></td>
-              {d.bins.map((b, i) => { const p = b.parts.find((q) => q.type === t); const v = p?.d[j], z = p?.z[j];
-                return <td key={i} className={`${hov === i ? "is-on " : ""}${z == null ? "dim" : Math.abs(z) >= 2.5 ? "fz-big" : Math.abs(z) >= 1.5 ? "fz-mid2" : ""}`} title={p ? `${p.n} ${t.toLowerCase()}s in this stretch` : "fewer than 2 thrown"}>{v == null ? "·" : sgn(v, f.dp)}</td>; })}
-            </tr>)))}</tbody>
-        </table>
+      <WhatMoved d={d} fs={fs} types={types} />
+      <div className="fz-mini-grid">
+        {fs.map((f, j) => <MiniTrend key={f.key} f={f} j={j} d={d} types={types} hov={hov} />)}
       </div>
-      <p className="hint">Top: how unusual each stretch is overall, as a percentile of his fresh stretches (pitches 1–30 of every other outing in this range, read the same way) (all pitch types at once, allowing for how much {kind === "shape" ? "IVB, HB and spin axis" : "velo, release, extension and spin"} normally move together and from one outing to the next). Table: the actual change from fresh for each pitch, in its own units; amber = notable for that stat, red = big. Drifting = two stretches in a row past the 97.5th percentile. Past it from pitch 1 means the day started off his usual; switch to "vs today's first 25" to read fatigue alone.</p>
+      <p className="hint">Top: how unusual each stretch is overall, as a percentile of his fresh stretches (pitches 1–30 of every other outing in this range, read the same way) (all pitch types at once, allowing for how much {kind === "shape" ? "IVB, HB and spin axis" : "velo, release, extension and spin"} normally move together and from one outing to the next). Small charts: each number's change from fresh by stretch, in its own units, one line per pitch; the band is his normal stretch-to-stretch wobble for his main pitch, so a line outside it is a real change. Drifting = two stretches in a row past the 97.5th percentile. Past it from pitch 1 means the day started off his usual; switch to "vs today's first 25" to read fatigue alone.</p>
     </section>
+  );
+}
+
+/** The few biggest, clearest changes in the outing, in words. */
+function WhatMoved({ d, fs, types }: { d: DriftOuting; fs: Feat[]; types: string[] }) {
+  const items: { t: string; f: Feat; v: number; z: number; from: number; to: number }[] = [];
+  for (const b of d.bins.slice(1)) for (const p of b.parts) fs.forEach((f, j) => { if (Math.abs(p.z[j]) >= 2) items.push({ t: p.type, f, v: p.d[j], z: p.z[j], from: b.from, to: b.to }); });
+  // keep the strongest stretch per pitch x stat
+  const best = new Map<string, (typeof items)[number]>();
+  for (const it of items) { const k = `${it.t}|${it.f.key}`; const o = best.get(k); if (!o || Math.abs(it.z) > Math.abs(o.z)) best.set(k, it); }
+  const top = [...best.values()].sort((a, b) => Math.abs(b.z) - Math.abs(a.z)).slice(0, 4);
+  void types;
+  return (
+    <div className="fz-moved">
+      <b>What moved most</b>
+      {top.length ? <ul>{top.map((it) => <li key={`${it.t}${it.f.key}`}><i className="cmd-dotkey" style={{ background: pitchColor(it.t) }} />{it.t} {it.f.label.toLowerCase()} {sgn(it.v, it.f.dp)}{it.f.unit === "°" ? "°" : ` ${it.f.unit}`} vs fresh in pitches {it.from}–{it.to} <span className="dim">({Math.abs(it.z) >= 3 ? "big" : "clear"} change)</span></li>)}</ul>
+        : <p className="hint">Nothing moved more than his normal stretch-to-stretch wobble after the first 15 pitches.</p>}
+    </div>
+  );
+}
+
+function MiniTrend({ f, j, d, types, hov }: { f: Feat; j: number; d: DriftOuting; types: string[]; hov: number | null }) {
+  const W = 240, H = 120, L = 34, R = 6, T = 16, B = 18;
+  const pts = types.map((t) => ({ t, v: d.bins.map((b) => { const p = b.parts.find((q) => q.type === t); return p ? p.d[j] : null; }) }));
+  const main = types.map((t) => ({ t, n: d.bins.reduce((a, b) => a + (b.parts.find((q) => q.type === t)?.n ?? 0), 0) })).sort((a, b) => b.n - a.n)[0]?.t;
+  const sds = d.bins.flatMap((b) => b.parts.filter((p) => p.type === main && Math.abs(p.z[j]) > 1e-6).map((p) => Math.abs(p.d[j] / p.z[j])));
+  const band = sds.length ? sds.reduce((a, x) => a + x, 0) / sds.length : 0;
+  const vals = pts.flatMap((p) => p.v.filter((x): x is number => x != null));
+  const m = Math.max(band * 1.3, ...vals.map(Math.abs), 1e-3) * 1.1;
+  const x = (i: number) => L + ((i + 0.5) / d.bins.length) * (W - L - R), y = (v: number) => T + (1 - (v + m) / (2 * m)) * (H - T - B);
+  return (
+    <figure className="fz-mini">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${f.label} change by stretch`}>
+        <text x={L} y={11} className="fz-mini-t">{f.label} <tspan className="dim">({f.unit === "°" ? "°" : f.unit} vs fresh)</tspan></text>
+        {band > 0 && <rect x={L} y={y(band)} width={W - L - R} height={y(-band) - y(band)} className="fz-band" />}
+        <line x1={L} x2={W - R} y1={y(0)} y2={y(0)} className="sp-axis-l" />
+        {[m * 0.8, -m * 0.8].map((v) => <text key={v} x={L - 3} y={y(v) + 3} className="tc-tick" textAnchor="end">{sgn(v, f.dp)}</text>)}
+        {hov != null && <line x1={x(hov)} x2={x(hov)} y1={T} y2={H - B} className="fz-mid" />}
+        {pts.map(({ t, v }) => <path key={t} d={v.map((q, i) => (q == null ? "" : `${i && v[i - 1] != null ? "L" : "M"}${x(i)},${y(q)}`)).join("")} fill="none" stroke={pitchColor(t)} strokeWidth={1.8} />)}
+        {pts.map(({ t, v }) => v.map((q, i) => q != null && <circle key={`${t}${i}`} cx={x(i)} cy={y(q)} r={2} fill={pitchColor(t)} />))}
+        {d.bins.map((b, i) => (i === 0 || i === d.bins.length - 1 || i % 2 === 0) && <text key={i} x={x(i)} y={H - 5} className="tc-tick" textAnchor="middle">{b.from}</text>)}
+      </svg>
+    </figure>
   );
 }
 
@@ -316,8 +352,25 @@ function QuadCard({ per, ci, d1, role, yr, team, pid }: { per: { o: Outing; med:
           <text className="fz-q" x={W - R - 6} y={T + 12} textAnchor="end">Slow + inefficient</text>
           {mine.map((q) => { const on = q.o.game === p.o.game; return <circle key={q.o.game} cx={X(q.med!)} cy={Y(q.e.ppo!)} r={on ? 5 : 3} fill={on ? "#eaaa00" : "rgba(234,170,0,.35)"} stroke={on ? "#fff" : "none"}><title>{shortDate(q.o.date)} · {f1(q.med)} s · {f1(q.e.ppo)} pitches/out</title></circle>; })}
           {team.filter((t) => t.id !== pid).map((t) => <circle key={t.id} cx={X(t.pace!)} cy={Y(t.ppo!)} r={hov === t.id ? 7 : 5.5} fill="#5f8fc6" stroke="#0b1424" strokeWidth={1} onMouseEnter={() => setHov(t.id)} onMouseLeave={() => setHov(null)} />)}
-          {me && <><circle cx={X(me.pace!)} cy={Y(me.ppo!)} r={8} fill="#eaaa00" stroke="#fff" strokeWidth={1.6} /><text x={X(me.pace!) + 11} y={Y(me.ppo!) + 4} className="pv-lbl">{me.name}</text></>}
-          {hovT && <text x={X(hovT.pace!) + 9} y={Y(hovT.ppo!) - 8} className="pv-lbl">{hovT.name} · {f1(hovT.pace)} s · {f1(hovT.ppo)}/out · {hovT.outings} outings</text>}
+          {me && <circle cx={X(me.pace!)} cy={Y(me.ppo!)} r={8} fill="#eaaa00" stroke="#fff" strokeWidth={1.6} />}
+          {(() => {
+            // a name beside every dot: try right, left, above, below; skip a spot that would overlap a name already placed
+            const placed: [number, number, number, number][] = [];
+            const order = [...team].sort((a, b) => (a.id === pid ? -1 : b.id === pid ? 1 : 0));
+            return order.map((t) => {
+              const nm = t.name.split(" ").slice(-1)[0], w = nm.length * 6.4 + 4, h = 12, cx = X(t.pace!), cy = Y(t.ppo!);
+              const spots: [number, number, "start" | "end" | "middle"][] = [[cx + 9, cy + 4, "start"], [cx - 9, cy + 4, "end"], [cx, cy - 10, "middle"], [cx, cy + 18, "middle"]];
+              for (const [x, y, anc] of spots) {
+                const x0 = anc === "start" ? x : anc === "end" ? x - w : x - w / 2, box: [number, number, number, number] = [x0, y - h + 2, x0 + w, y + 2];
+                if (box[0] < L || box[2] > W - R || box[1] < T) continue;
+                if (placed.some((p) => !(box[2] < p[0] || box[0] > p[2] || box[3] < p[1] || box[1] > p[3]))) continue;
+                placed.push(box);
+                return <text key={t.id} x={x} y={y} textAnchor={anc} className={`fz-name${t.id === pid ? " me" : ""}`}>{nm}</text>;
+              }
+              return null;
+            });
+          })()}
+          {hovT && <text x={X(hovT.pace!) + 9} y={Y(hovT.ppo!) - 12} className="pv-lbl">{hovT.name} · {f1(hovT.pace)} s · {f1(hovT.ppo)}/out · {hovT.outings} outings</text>}
           <text className="tc-tick" x={(L + W - R) / 2} y={H - 8} textAnchor="middle">median seconds between pitches (faster ←  → slower)</text>
           <text className="tc-tick" x={12} y={(T + H - B) / 2} transform={`rotate(-90 12 ${(T + H - B) / 2})`} textAnchor="middle">pitches per out (fewer = more efficient)</text>
         </svg>

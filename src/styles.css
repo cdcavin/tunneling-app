@@ -1595,3 +1595,10 @@ td.pos { color: #66bb6a; } td.neg { color: #ef5350; }
 .gp-step > span:not(.gp-num):not(.hint) { font-size: 12.5px; color: var(--muted); align-self: center; }
 .gp-num { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--wvu-gold); color: #0b1424; font: 700 12px var(--font-cond); align-self: center; }
 .gp-step .hint { align-self: center; margin: 0; }
+.fz-moved { margin: 6px 0 10px; padding: 8px 12px; background: var(--raised); border-radius: 6px; font-size: 13px; }
+.fz-moved ul { margin: 4px 0 0; padding-left: 18px; } .fz-moved li { margin: 2px 0; }
+.fz-mini-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.fz-mini { margin: 0; } .fz-mini svg { width: 100%; height: auto; display: block; }
+.fz-mini-t { font: 600 11.5px var(--font-cond); fill: var(--ink); }
+.fz-band { fill: rgba(143,177,217,.14); }
+.fz-name { font: 500 11px var(--font-cond); fill: #c9d6e8; pointer-events: none; } .fz-name.me { font-weight: 700; fill: #eaaa00; font-size: 12.5px; }
