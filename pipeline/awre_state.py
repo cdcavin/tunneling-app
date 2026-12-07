@@ -1,7 +1,7 @@
 """Runners on base and windup/stretch for every WVU game pitch at WVU's park, from AWRE (through the live worker).
 
     run(upload=False)  fetch what's missing, measure how well runners can be inferred from PA results, print
-    run(upload=True)   also write awre_state.json.gz to R2: {uid: [on1, on2, on3, set, outsBefore]} (set: "W"/"S"/None)
+    run(upload=True)   also write awre_state.json.gz to R2: {uid: [on1, on2, on3, set, outsBefore, awreTimestamp, pitchTimeS, time]} (set: "W"/"S"/None)
 
 AWRE only has video and tags at WVU's park, from Aug 28, 2025 on. Pitches AWRE doesn't know are stored as 0 so they
 aren't asked again.
@@ -27,7 +27,8 @@ def fetch(uid):
                 p = r.json().get("pitch") or {}
                 s = str(p.get("pitcherset") or "").lower()
                 return uid, [int(bool(p.get("man_on_first"))), int(bool(p.get("man_on_second"))), int(bool(p.get("man_on_third"))),
-                             "W" if s.startswith("w") else "S" if s.startswith("s") else None, p.get("outs_before")]
+                             "W" if s.startswith("w") else "S" if s.startswith("s") else None, p.get("outs_before"),
+                             p.get("timestamp"), p.get("pitch_time_s"), p.get("time")]
         except Exception:
             pass
         time.sleep(2 + 3 * k)
