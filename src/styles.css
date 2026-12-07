@@ -1500,3 +1500,15 @@ button.primary.wide { width: 100%; }
 .sp-bg { fill: var(--bg); stroke: var(--line); }
 .sp-oval { fill: none; stroke-width: 1.8; stroke-dasharray: 5 3; }
 .sp-cap { font-size: 12px; color: var(--ink-2); margin: 4px 0 0; }
+
+.sp-table td, .sp-table th { white-space: nowrap; }
+.sp-hot.sp-amb td:first-child { box-shadow: inset 3px 0 0 #eaaa00; }
+.sp-hot.sp-red td:first-child { box-shadow: inset 3px 0 0 #e5534b; }
+.sp-up td:nth-child(4) { color: #66bb6a; font-weight: 600; } .sp-down td:nth-child(4) { color: #ff8a80; font-weight: 600; }
+.sp-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0 4px; }
+.sp-tog { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.sp-grid-l { stroke: var(--line); stroke-width: 0.6; opacity: 0.6; }
+.sp-tick { font-size: 9px; fill: var(--muted); }
+.ba-verdict { font: 700 13px var(--font-cond); letter-spacing: 0.05em; text-transform: uppercase; padding: 4px 10px; border-radius: 5px; }
+.ba-verdict.ok { background: rgba(102, 187, 106, 0.18); color: #81c784; } .ba-verdict.bad { background: rgba(229, 83, 75, 0.2); color: #ff8a80; }
+.ba-verdict.amb { background: rgba(234, 170, 0, 0.16); color: #eaaa00; } .ba-verdict.dim { background: #1b2e4d; color: var(--muted); }

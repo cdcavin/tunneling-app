@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { pitchColor } from "../../lib/pitchColors";
 import { countOutcomes } from "../../lib/outcomes";
 import { tally } from "../../lib/sequencing";
+import { inZone } from "../../lib/outcomes";
 import { cell, flagsAt, METS, releaseRead, shapeRead, type Flag } from "../../lib/monitor";
 import { releaseOf } from "../../lib/arsenalStats";
 import { pinColor, pinLabel, shortDate, type Axis, type Outing, type Pin } from "../../lib/trends";
@@ -93,6 +94,7 @@ export function SnapshotBody({ outs, i, types, rowsBy, n, pins, picked, onPick, 
         </>
       )}
       {picked && onPick && <ShapePlots t={picked} outs={outs} i={i} n={n} rowsBy={rowsBy} types={here} throws={throws ?? "Right"} unusual={!!shapeRead(outs, i, picked, n)?.unusual} moved={!!releaseRead(outs, i, picked, n)?.unusual} onClose={() => onPick(null)} />}
+      {picked && onPick && <BeforeAfter t={picked} outs={outs} i={i} n={n} rowsBy={rowsBy} />}
       {picked && axis && onPick && !o.pen && <PitchResults t={picked} outs={chartOuts ?? outs} rowsBy={rowsBy} axis={axis} />}
     </div>
   );
@@ -125,10 +127,20 @@ function PitchResults({ t, outs, rowsBy, axis }: { t: string; outs: Outing[]; ro
 
 type Pt = { x: number; y: number };
 const avg = (ps: Pt[]) => ({ x: ps.reduce((a, p) => a + p.x, 0) / ps.length, y: ps.reduce((a, p) => a + p.y, 0) / ps.length });
-/** Normal vs now for one pitch: movement and release point, his other pitches faint behind. */
+const ROWS: { key: "velo" | "spin" | "ivb" | "hb" | "relH" | "relS" | "ext"; label: string; unit: string; dp: number }[] = [
+  { key: "velo", label: "Velo", unit: "mph", dp: 1 }, { key: "spin", label: "Spin", unit: "rpm", dp: 0 }, { key: "ivb", label: "IVB", unit: "in", dp: 1 },
+  { key: "hb", label: "HB", unit: "in", dp: 1 }, { key: "relH", label: "Rel. height", unit: "ft", dp: 2 }, { key: "relS", label: "Rel. side", unit: "ft", dp: 2 },
+  { key: "ext", label: "Extension", unit: "ft", dp: 2 },
+];
+const sizeTag = (z: number | null) => (z == null ? ["—", "dim"] : Math.abs(z) < 1 ? ["Within normal", "dim"] : Math.abs(z) < 2 ? ["Notable", "amb"] : ["Big change", "red"]);
+const fmtV = (v: number | null | undefined, dp: number) => (v == null ? "—" : dp === 0 ? Math.round(v).toLocaleString() : v.toFixed(dp));
+const fmtD = (v: number | null | undefined, dp: number) => (v == null ? "—" : `${v >= 0 ? "+" : "−"}${dp === 0 ? Math.round(Math.abs(v)).toLocaleString() : Math.abs(v).toFixed(dp)}`);
+
+/** Normal vs now for one pitch: change table, then movement and release zoomed to this pitch. */
 function ShapePlots({ t, outs, i, n, rowsBy, types, throws, unusual, moved, onClose }: {
   t: string; outs: Outing[]; i: number; n: number | null; rowsBy: Map<string, PitchRow[]>; types: string[]; throws: "Right" | "Left"; unusual: boolean; moved: boolean; onClose: () => void;
 }) {
+  const [others, setOthers] = useState(false);
   const o = outs[i];
   const base: PitchRow[] = [];
   let used = 0;
@@ -138,67 +150,196 @@ function ShapePlots({ t, outs, i, n, rowsBy, types, throws, unusual, moved, onCl
   }
   const now = (rowsBy.get(o.game) ?? []).filter((r) => r.type === t);
   const kind = o.pen ? "bullpens" : "outings";
+  const one = o.pen ? "bullpen" : "outing";
   return (
     <div className="sn-pr" style={{ borderTopColor: pitchColor(t) }}>
-      <div className="sn-pr-head"><div className="sec-title">{t}: normal vs this {o.pen ? "bullpen" : "outing"} <span className="ars-sub">normal = his {used} {kind} before this one{n != null ? ` (last ${n})` : ""}</span></div><button type="button" className="ghost" onClick={onClose}>Close</button></div>
-      {used < 3 || now.length < 3 ? <p className="hint">Needs 3+ earlier {kind} with this pitch to draw his normal.</p> : (
-        <div className="sp-grid">
-          <Scatter title="Movement" sub="pitcher's view · inches" t={t} types={types} base={base} now={now} flag={unusual} flagText="Shape unusual"
-            pt={(r) => ({ x: r.hb, y: r.ivb })} unit="″" dp={1} xl={throws === "Right" ? ["◀ Glove side", "Arm side ▶"] : ["◀ Arm side", "Glove side ▶"]} yl="IVB" xName="HB" yName="IVB" fixed={27} />
-          <Scatter title="Release point" sub="pitcher's view · feet" t={t} types={types} base={base} now={now} flag={moved} flagText="Release moved"
-            pt={(r) => { const q = releaseOf(r); return { x: q.side, y: q.height }; }} unit=" ft" dp={2} xl={["◀ 1B side", "3B side ▶"]} yl="Height" xName="side" yName="height" />
-        </div>
+      <div className="sn-pr-head"><div className="sec-title">{t}: normal vs this {one} <span className="ars-sub">normal = his {used} {kind} before this one{n != null ? ` (last ${n})` : ""}</span></div><button type="button" className="ghost" onClick={onClose}>Close</button></div>
+      <div className="ars-table-wrap">
+        <table className="ars-table sp-table">
+          <thead><tr><th>Metric</th><th>Normal</th><th>This {one}</th><th>Change</th><th title="Change ÷ his outing-to-outing spread">Size</th><th>Read</th></tr></thead>
+          <tbody>
+            {ROWS.map((r) => {
+              const c = cell(outs, i, t, r.key, n);
+              if (!c) return null;
+              const [w, cl] = sizeTag(c.z);
+              return (
+                <tr key={r.key} className={cl === "dim" ? "" : `sp-hot sp-${cl}`}>
+                  <td>{r.label} <span className="dim">{r.unit}</span></td>
+                  <td>{fmtV(c.base, r.dp)}</td>
+                  <td><b>{fmtV(c.v, r.dp)}</b></td>
+                  <td>{fmtD(c.d, r.dp)}</td>
+                  <td>{c.z == null ? "—" : `${Math.abs(c.z).toFixed(1)}×`}</td>
+                  <td><span className={`tv-tag ${cl}`}>{w}</span></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {used < 3 || now.length < 3 ? <p className="hint">Plots need 3+ earlier {kind} with this pitch.</p> : (
+        <>
+          <div className="sp-bar"><label className="sp-tog"><input type="checkbox" checked={others} onChange={(e) => setOthers(e.target.checked)} /> Show his other pitches</label></div>
+          <div className="sp-grid">
+            <Scatter title="Movement" sub="pitcher's view · inches" t={t} types={types} base={base} now={now} flag={unusual} flagText="Shape unusual" others={others}
+              pt={(r) => ({ x: r.hb, y: r.ivb })} unit="″" dp={1} xl={throws === "Right" ? ["◀ Glove side", "Arm side ▶"] : ["◀ Arm side", "Glove side ▶"]} yl="IVB" xName="HB" yName="IVB" minHalf={3} />
+            <Scatter title="Release point" sub="pitcher's view · feet" t={t} types={types} base={base} now={now} flag={moved} flagText="Release moved" others={others}
+              pt={(r) => { const q = releaseOf(r); return { x: q.side, y: q.height }; }} unit=" ft" dp={2} xl={["◀ 1B side", "3B side ▶"]} yl="Height" xName="side" yName="height" minHalf={0.2} />
+          </div>
+          <p className="hint">Each plot is zoomed to this pitch. Hollow dots = his normal; solid dots = this {one}. White ring = normal average, filled dot = this {one}'s average, arrow = the change.</p>
+        </>
       )}
-      <p className="hint">Hollow dots = this pitch before this {o.pen ? "bullpen" : "outing"} (his normal); very faint dots = his other pitches. Solid dots = this {o.pen ? "bullpen" : "outing"}. White ring = his normal average, filled dot = today's average, arrow = the change.</p>
     </div>
   );
 }
 
-function Scatter({ title, sub, t, types, base, now, flag, flagText, pt, unit, dp, xl, yl, xName, yName, fixed }: {
-  title: string; sub: string; t: string; types: string[]; base: PitchRow[]; now: PitchRow[]; flag: boolean; flagText: string;
-  pt: (r: PitchRow) => Pt; unit: string; dp: number; xl: [string, string]; yl: string; xName: string; yName: string; fixed?: number;
+function Scatter({ title, sub, t, types, base, now, flag, flagText, others, pt, unit, dp, xl, yl, xName, yName, minHalf }: {
+  title: string; sub: string; t: string; types: string[]; base: PitchRow[]; now: PitchRow[]; flag: boolean; flagText: string; others: boolean;
+  pt: (r: PitchRow) => Pt; unit: string; dp: number; xl: [string, string]; yl: string; xName: string; yName: string; minHalf: number;
 }) {
   const ok = (p: Pt) => Number.isFinite(p.x) && Number.isFinite(p.y);
   const bAll = base.map((r) => ({ r, p: pt(r) })).filter((x) => ok(x.p));
   const bT = bAll.filter((x) => x.r.type === t).map((x) => x.p), nT = now.map(pt).filter(ok);
-  const others = bAll.filter((x) => x.r.type !== t && types.includes(x.r.type));
+  const oth = others ? bAll.filter((x) => x.r.type !== t && types.includes(x.r.type)) : [];
   const mB = avg(bT), mN = avg(nT);
-  const S = 300, P = 26;
-  let x0: number, x1: number, y0: number, y1: number;
-  if (fixed) { x0 = -fixed; x1 = fixed; y0 = -fixed; y1 = fixed; }
-  else {
-    const all = [...bAll.map((x) => x.p), ...nT];
-    const xs = all.map((p) => p.x).sort((a, b) => a - b), ys = all.map((p) => p.y).sort((a, b) => a - b);
-    const q = (v: number[], f: number) => v[Math.min(v.length - 1, Math.max(0, Math.round(f * (v.length - 1))))];
-    const cx = (q(xs, 0.01) + q(xs, 0.99)) / 2, cy = (q(ys, 0.01) + q(ys, 0.99)) / 2;
-    const half = Math.max(q(xs, 0.99) - q(xs, 0.01), q(ys, 0.99) - q(ys, 0.01), 0.5) / 2 + 0.25;
-    x0 = cx - half; x1 = cx + half; y0 = cy - half; y1 = cy + half;
-  }
+  const S = 300, P = 30;
+  const mine = [...bT, ...nT];
+  const xs = mine.map((p) => p.x).sort((a, b) => a - b), ys = mine.map((p) => p.y).sort((a, b) => a - b);
+  const q = (v: number[], f: number) => v[Math.min(v.length - 1, Math.max(0, Math.round(f * (v.length - 1))))];
+  const cx = (q(xs, 0.02) + q(xs, 0.98)) / 2, cy = (q(ys, 0.02) + q(ys, 0.98)) / 2;
+  const half = Math.max(q(xs, 0.98) - q(xs, 0.02), q(ys, 0.98) - q(ys, 0.02), 2 * minHalf) / 2 * 1.2;
+  const x0 = cx - half, x1 = cx + half, y0 = cy - half, y1 = cy + half;
   const X = (v: number) => P + ((v - x0) / (x1 - x0)) * (S - 2 * P), Y = (v: number) => S - P - ((v - y0) / (y1 - y0)) * (S - 2 * P);
+  const inb = (p: Pt) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
   const k = (S - 2 * P) / (x1 - x0);
   const col = pitchColor(t), hot = flag ? "#ffb300" : col;
   const dx = mN.x - mB.x, dy = mN.y - mB.y, far = Math.hypot(dx * k, dy * k) > 6;
   const sg = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(dp)}${unit}`;
   const id = `sp-ah-${title.replace(/\W/g, "")}-${t.replace(/\W/g, "")}`;
+  const ticks = [x0 + half * 0.25, cx, x1 - half * 0.25];
+  const yt = [y0 + half * 0.25, cy, y1 - half * 0.25];
   return (
     <figure className="chart sp-fig">
       <div className="sp-t"><b>{title}</b><span className="ars-sub">{sub}</span>{flag && <span className="sn-pill p-amb">{flagText}</span>}</div>
       <svg viewBox={`0 0 ${S} ${S + 14}`} role="img" aria-label={`${title}: ${t}, his normal vs this outing`}>
         <defs><marker id={id} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill={hot} /></marker></defs>
         <rect className="sp-bg" x={P} y={P} width={S - 2 * P} height={S - 2 * P} />
-        {fixed ? <><line className="mvmt-axis" x1={X(0)} x2={X(0)} y1={P} y2={S - P} /><line className="mvmt-axis" x1={P} x2={S - P} y1={Y(0)} y2={Y(0)} /></> : null}
-        <text className="mvmt-side" x={P} y={S - 6}>{xl[0]}</text>
-        <text className="mvmt-side" x={S - P} y={S - 6} textAnchor="end">{xl[1]}</text>
+        {ticks.map((v, j) => <g key={`x${j}`}><line className="sp-grid-l" x1={X(v)} x2={X(v)} y1={P} y2={S - P} /><text className="sp-tick" x={X(v)} y={S - P + 11} textAnchor="middle">{v.toFixed(dp === 1 ? 0 : 1)}</text></g>)}
+        {yt.map((v, j) => <g key={`y${j}`}><line className="sp-grid-l" x1={P} x2={S - P} y1={Y(v)} y2={Y(v)} /><text className="sp-tick" x={P - 3} y={Y(v) + 3} textAnchor="end">{v.toFixed(dp === 1 ? 0 : 1)}</text></g>)}
+        <text className="mvmt-side" x={P} y={S + 10}>{xl[0]}</text>
+        <text className="mvmt-side" x={S - P} y={S + 10} textAnchor="end">{xl[1]}</text>
         <text className="mvmt-side" x={P + 2} y={P - 8}>{yl} ▲</text>
-        {others.map((x, j) => <circle key={`o${j}`} cx={X(x.p.x)} cy={Y(x.p.y)} r={2} fill={pitchColor(x.r.type)} opacity={0.12} />)}
-        {bT.map((p, j) => <circle key={`b${j}`} cx={X(p.x)} cy={Y(p.y)} r={2.6} fill="none" stroke={col} strokeWidth={1} opacity={0.55} />)}
-        {nT.map((p, j) => <circle key={`n${j}`} cx={X(p.x)} cy={Y(p.y)} r={2.6} fill={col} />)}
-        <circle cx={X(mB.x)} cy={Y(mB.y)} r={4} fill="none" stroke="#ffffff" strokeWidth={1.5} />
-        {far && <line x1={X(mB.x)} y1={Y(mB.y)} x2={X(mN.x)} y2={Y(mN.y)} stroke={hot} strokeWidth={2.5} markerEnd={`url(#${id})`} />}
-        <circle cx={X(mN.x)} cy={Y(mN.y)} r={4} fill={hot} stroke="#ffffff" strokeWidth={1.5} />
+        {oth.filter((x) => inb(x.p)).map((x, j) => <circle key={`o${j}`} cx={X(x.p.x)} cy={Y(x.p.y)} r={2} fill={pitchColor(x.r.type)} opacity={0.35} />)}
+        {bT.filter(inb).map((p, j) => <circle key={`b${j}`} cx={X(p.x)} cy={Y(p.y)} r={2.8} fill="none" stroke={col} strokeWidth={1} opacity={0.6} />)}
+        {nT.filter(inb).map((p, j) => <circle key={`n${j}`} cx={X(p.x)} cy={Y(p.y)} r={2.8} fill={col} />)}
+        <circle cx={X(mB.x)} cy={Y(mB.y)} r={4.5} fill="none" stroke="#ffffff" strokeWidth={1.6} />
+        {far && <line x1={X(mB.x)} y1={Y(mB.y)} x2={X(mN.x)} y2={Y(mN.y)} stroke={hot} strokeWidth={2.2} markerEnd={`url(#${id})`} />}
+        <circle cx={X(mN.x)} cy={Y(mN.y)} r={4.5} fill={hot} stroke="#ffffff" strokeWidth={1.4} />
       </svg>
       <p className="sp-cap">Normal {mB.x.toFixed(dp)}{unit} {xName}, {mB.y.toFixed(dp)}{unit} {yName} → now {mN.x.toFixed(dp)}{unit}, {mN.y.toFixed(dp)}{unit} · <b>{sg(dy)} {yName}, {sg(dx)} {xName}</b></p>
     </figure>
+  );
+}
+
+const flagged = (outs: Outing[], j: number, t: string, n: number | null) => !!(shapeRead(outs, j, t, n)?.unusual || releaseRead(outs, j, t, n)?.unusual);
+/** The outing where the latest run of flags for this pitch started, at or before outing i. */
+function flagStart(outs: Outing[], i: number, t: string, n: number | null): number | null {
+  let j = i;
+  while (j >= 0 && !flagged(outs, j, t, n)) j--;
+  if (j < 0) return null;
+  while (j - 1 >= 0 && flagged(outs, j - 1, t, n)) j--;
+  return j;
+}
+const pc1 = (v: number | null) => (v == null ? "—" : `${(v * 100).toFixed(1)}%`);
+function z2(a: number, na: number, b: number, nb: number) {
+  if (!na || !nb) return null;
+  const p = (a * na + b * nb) / (na + nb), se = Math.sqrt(p * (1 - p) * (1 / na + 1 / nb));
+  return se > 0 ? (b - a) / se : null;
+}
+type Split = "all" | "R" | "L" | "ahead" | "even" | "behind" | "zone" | "ooz";
+const SPLITS: [Split, string][] = [["all", "Overall"], ["R", "vs RHH"], ["L", "vs LHH"], ["ahead", "Ahead"], ["even", "Even"], ["behind", "Behind"], ["zone", "In zone"], ["ooz", "Out of zone"]];
+function inSplit(r: PitchRow, s: Split) {
+  if (s === "all") return true;
+  if (s === "R" || s === "L") return (r.batterSide ?? "").startsWith(s);
+  if (s === "zone") return inZone(r);
+  if (s === "ooz") return !inZone(r);
+  const m = /^(\d)-(\d)$/.exec(r.count ?? "");
+  if (!m) return false;
+  const b = +m[1], k = +m[2];
+  return s === "ahead" ? k > b : s === "behind" ? b > k : b === k;
+}
+
+/** Before vs after the latest flag on this pitch: shape (games and bullpens) and results (games only), with a verdict. */
+function BeforeAfter({ t, outs, i, n, rowsBy }: { t: string; outs: Outing[]; i: number; n: number | null; rowsBy: Map<string, PitchRow[]> }) {
+  const [split, setSplit] = useState<Split>("all");
+  const s = flagStart(outs, i, t, n);
+  if (s == null) return null;
+  const before = outs.slice(0, s).filter((o) => (o.byType[t]?.n ?? 0) >= 3);
+  const bWin = n == null ? before : before.slice(-n);
+  const after = outs.slice(s).filter((o) => (o.byType[t]?.n ?? 0) >= 3);
+  const pen = outs[i].pen;
+  const avgOf = (os: Outing[], k: (typeof ROWS)[number]["key"]) => { const v = os.map((o) => o.byType[t]?.[k]).filter((x): x is number => x != null && Number.isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const sdOf = (os: Outing[], k: (typeof ROWS)[number]["key"]) => { const v = os.map((o) => o.byType[t]?.[k]).filter((x): x is number => x != null && Number.isFinite(x)); if (v.length < 2) return null; const m = v.reduce((a, b) => a + b, 0) / v.length; return Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1)); };
+  const rows = (os: Outing[]) => os.flatMap((o) => (rowsBy.get(o.game) ?? []).filter((r) => r.type === t && inSplit(r, split)));
+  const rb = rows(bWin), ra = rows(after);
+  const tb = tally(rb), ta = tally(ra);
+  const RM: [string, (x: ReturnType<typeof tally>) => [number, number], 1 | -1][] = [
+    ["CSW%", (x) => [x.called + x.whiffs, x.n], 1], ["Whiff%", (x) => [x.whiffs, x.swings], 1], ["Chase%", (x) => [x.chases, x.ooz], 1],
+    ["Zone%", (x) => [x.zone, x.n], 1], ["Hard-hit%", (x) => [x.hard, x.evN], -1],
+  ];
+  const res = RM.map(([l, f, good]) => {
+    const [a1, n1] = f(tb), [a2, n2] = f(ta);
+    const p1 = n1 ? a1 / n1 : null, p2 = n2 ? a2 / n2 : null;
+    const z = p1 != null && p2 != null ? z2(p1, n1, p2, n2) : null;
+    return { l, p1, p2, n1, n2, z, good };
+  });
+  const sig = res.filter((r) => r.z != null && Math.abs(r.z) >= 1.96 && (r.l === "CSW%" || r.l === "Whiff%" || r.l === "Hard-hit%"));
+  const better = sig.filter((r) => Math.sign(r.z!) === r.good).length, worse = sig.filter((r) => Math.sign(r.z!) === -r.good).length;
+  const csw = res[0];
+  let need: number | null = null;
+  if (csw.p1 != null && csw.p2 != null && Math.abs(csw.p2 - csw.p1) > 0.005) {
+    const p = (csw.p1 + csw.p2) / 2, nn = (2 * 1.96 ** 2 * p * (1 - p)) / (csw.p2 - csw.p1) ** 2;
+    need = Math.max(0, Math.ceil(nn - csw.n2));
+  }
+  const verdict = pen ? null : better && !worse ? ["Better", "ok"] : worse && !better ? ["Worse", "bad"] : better && worse ? ["Mixed", "amb"] : ["Too early to tell", "dim"];
+  return (
+    <div className="sn-pr ba" style={{ borderTopColor: "#ffb300" }}>
+      <div className="sn-pr-head"><div className="sec-title">{t}: before vs after the flag <span className="ars-sub">flag started {shortDate(outs[s].date)}, {outs[s].date.slice(0, 4)} · before = {bWin.length} {pen ? "bullpens" : "outings"}{n != null ? ` (last ${n})` : ""} · after = {after.length}</span></div></div>
+      <div className="ars-table-wrap">
+        <table className="ars-table sp-table">
+          <thead><tr><th>Shape</th><th>Before</th><th>After</th><th>Change</th><th>Size</th><th>Read</th></tr></thead>
+          <tbody>
+            {ROWS.map((r) => {
+              const b = avgOf(bWin, r.key), a = avgOf(after, r.key), sd0 = sdOf(bWin, r.key);
+              if (b == null || a == null) return null;
+              const z = sd0 ? (a - b) / sd0 : null, [w, cl] = sizeTag(z);
+              return <tr key={r.key} className={cl === "dim" ? "" : `sp-hot sp-${cl}`}><td>{r.label} <span className="dim">{r.unit}</span></td><td>{fmtV(b, r.dp)}</td><td><b>{fmtV(a, r.dp)}</b></td><td>{fmtD(a - b, r.dp)}</td><td>{z == null ? "—" : `${Math.abs(z).toFixed(1)}×`}</td><td><span className={`tv-tag ${cl}`}>{w}</span></td></tr>;
+            })}
+          </tbody>
+        </table>
+      </div>
+      {pen ? <p className="hint">Bullpens have no results, so this compares shape only.</p> : (
+        <>
+          <div className="sp-bar">
+            <div className="segmented">{SPLITS.map(([k, l]) => <button key={k} type="button" className={split === k ? "is-on" : ""} onClick={() => setSplit(k)}>{l}</button>)}</div>
+            {verdict && <span className={`ba-verdict ${verdict[1]}`}>{verdict[0]}</span>}
+          </div>
+          <div className="ars-table-wrap">
+            <table className="ars-table sp-table">
+              <thead><tr><th>Result</th><th>Before</th><th>After</th><th>Change</th><th title="How sure: 95%+ means the change is bigger than random variation at these sample sizes">Real?</th></tr></thead>
+              <tbody>
+                {res.map((r) => {
+                  const d = r.p1 != null && r.p2 != null ? r.p2 - r.p1 : null;
+                  const real = r.z == null ? "—" : Math.abs(r.z) >= 1.96 ? "Yes (95%+)" : Math.abs(r.z) >= 1.64 ? "Maybe (90%)" : "Not yet";
+                  const good = d != null && Math.abs(r.z ?? 0) >= 1.96 ? (Math.sign(d) === r.good ? "sp-up" : "sp-down") : "";
+                  return <tr key={r.l} className={good}><td>{r.l}</td><td>{pc1(r.p1)} <span className="dim">({r.n1})</span></td><td><b>{pc1(r.p2)}</b> <span className="dim">({r.n2})</span></td><td>{d == null ? "—" : `${d >= 0 ? "+" : "−"}${Math.abs(d * 100).toFixed(1)}`}</td><td>{real}</td></tr>;
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="hint">Better or Worse only when CSW%, whiff% or hard-hit% moved by more than random variation would at these sample sizes (95%). {verdict?.[0] === "Too early to tell" && need != null ? `At this rate, about ${need.toLocaleString()} more ${t.toLowerCase()}s after the flag would settle CSW%.` : ""} Numbers in brackets are the pitches (or swings, balls in play) each rate is based on.</p>
+        </>
+      )}
+    </div>
   );
 }
 
