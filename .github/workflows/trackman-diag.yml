@@ -8,6 +8,8 @@ on:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
@@ -36,3 +38,11 @@ jobs:
           name: park-tiles
           path: park_tiles/
           if-no-files-found: ignore
+      - name: Push park images to a side branch
+        if: always()
+        run: |
+          if [ -d park_tiles ]; then
+            mkdir -p /tmp/pt && cp park_tiles/*.png /tmp/pt/
+            git config user.name "diag" && git config user.email "diag@users.noreply.github.com"
+            git checkout --orphan park-tiles && git rm -rfq . && cp /tmp/pt/*.png . && git add *.png && git commit -qm "park images" && git push -f origin park-tiles
+          fi
