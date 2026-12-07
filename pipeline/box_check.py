@@ -75,10 +75,19 @@ def run():
     print(f"{len(links)} box scores")
     match = miss = nobox = 0
     bad = []
+    # Doubleheaders: two box scores on one date, and our rows are grouped by date, so a pitcher's official outs are summed over the day.
+    per_day = defaultdict(lambda: defaultdict(int)); src = defaultdict(list)
     for u in links:
-        try: date, box = parse_box(u)
-        except Exception as e: print("box failed", u, type(e).__name__); continue
+        date = box = None
+        for attempt in range(3):
+            try: date, box = parse_box(u); break
+            except Exception as e: err = type(e).__name__
+        if box is None: print("box failed", u, err); continue
         if not date or date not in ours: nobox += 1; continue
+        src[date].append(u)
+        for nm, off in box.items(): per_day[date][nm] += off
+    for date, box in per_day.items():
+        u = " ".join(src[date])
         for nm, off in box.items():
             k = key(nm.split(",")[0].split()[-1] if "," not in nm else nm.split(",")[0])
             if k not in ours[date]: continue
@@ -89,4 +98,12 @@ def run():
     n = match + miss
     print(f"outings compared: {n} · exact match {match} ({match / n:.1%})" if n else "no outings compared")
     for b in bad[:40]: print("  MISMATCH", b[0], b[1], "ours", b[2], "box", b[3], b[4])
+    # what our rows say happened in each mismatched outing
+    for b in bad[:20]:
+        pid = next((p["id"] for p in idx["pitchers"] if p.get("team") == "WES_MOU" and p["name"] == b[1]), None)
+        d = get_json(s3, f"pitchers/{pid}.json.gz", missing_ok=True) if pid else None
+        rs = [r for r in (d or {}).get("pitches", []) if r["date"] == b[0] and not r.get("pen")]
+        games = sorted({r["game"] for r in rs})
+        ev = [(r.get("inning"), r.get("half"), r.get("pa"), r.get("result"), r.get("oop"), r.get("outs")) for r in rs if r.get("result") or r.get("oop")]
+        print(f"  DETAIL {b[0]} {b[1]}: {len(rs)} pitches in games {games}; PA ends (inn, half, pa, result, outsOnPlay, outsBefore): {ev}")
     put_json(s3, "checks/outs.json.gz", {"compared": n, "match": match, "mismatches": [dict(date=b[0], name=b[1], ours=b[2], box=b[3]) for b in bad]})
