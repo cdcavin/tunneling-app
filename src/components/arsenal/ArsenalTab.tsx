@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import PitcherFinder, { teamLabel } from "../PitcherFinder";
+import PitcherFinder from "../PitcherFinder";
 import FilterPanel from "../FilterPanel";
 import { applyFilters, type Filters } from "../../lib/filters";
 import { atWvuPark } from "../../lib/pairs";
@@ -59,7 +59,6 @@ export default function ArsenalTab({ data, pitcherId, onPitcher, pitcher, loadin
   const skewed = !!outline || sit.result !== "all";
   const hasVideo = useCallback((r: PitchRow) => !!r.utc && atWvuPark(r, pitcher?.team), [pitcher?.team]);
   const [video, setVideo] = useState<PitchRow | null>(null);
-  const summary = data.pitchers.find((p) => p.id === pitcherId);
 
   return (
     <div className="layout ars-layout">
@@ -68,7 +67,6 @@ export default function ArsenalTab({ data, pitcherId, onPitcher, pitcher, loadin
           <div className="sec-title">Pitcher</div>
           <PitcherFinder pitchers={data.pitchers} value={pitcherId} onChange={onPitcher} />
           {loading && <p className="hint">Loading pitches…</p>}
-          {pitcher && <p className="hint ars-who">{pitcher.throws === "Left" ? "LHP" : "RHP"} · {teamLabel(pitcher.team ?? "")}{pitcher.conf && ` · ${pitcher.conf}`}{summary?.games != null && ` · ${summary.games} outings`}</p>}
         </section>
         {pitcher && (
           <section className="dfilter-sec">
