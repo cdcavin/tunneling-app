@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import PitcherFinder, { teamLabel } from "../PitcherFinder";
+import PitcherFinder from "../PitcherFinder";
 import FilterPanel from "../FilterPanel";
 import { applyFilters, type Filters } from "../../lib/filters";
 import { arsenalLines, releaseOf } from "../../lib/arsenalStats";
@@ -119,7 +119,6 @@ export default function Trends({ data, pitcherId, onPitcher, pitcher, loading, f
           <div className="sec-title">Pitcher</div>
           <PitcherFinder pitchers={data.pitchers} value={pitcherId} onChange={(id) => { setSelPin(null); onPitcher(id); }} />
           {loading && <p className="hint">Loading pitches…</p>}
-          {pitcher && <p className="hint ars-who">{pitcher.throws === "Left" ? "LHP" : "RHP"} · {teamLabel(pitcher.team ?? "")} · {outs.length} outings</p>}
         </section>
         {pitcher && <section className="dfilter-sec"><FilterPanel all={pitcher.pitches} selected={rows.length} filters={filters} onChange={onFilters} /></section>}
         {pitcher && (

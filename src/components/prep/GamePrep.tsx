@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import PitcherFinder, { teamLabel } from "../PitcherFinder";
+import PitcherFinder from "../PitcherFinder";
 import FilterPanel from "../FilterPanel";
 import { applyFilters, type Filters } from "../../lib/filters";
 import { arsenalLines, avgCoeffs } from "../../lib/arsenalStats";
@@ -91,7 +91,6 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
           <div className="sec-title">Pitcher</div>
           <PitcherFinder pitchers={data.pitchers} value={pitcherId} onChange={onPitcher} />
           {loading && <p className="hint">Loading pitches…</p>}
-          {pitcher && <p className="hint ars-who">{pitcher.throws === "Left" ? "LHP" : "RHP"} · {teamLabel(pitcher.team ?? "")}</p>}
         </section>
         {pitcher && <section className="dfilter-sec"><FilterPanel all={pitcher.pitches} selected={rows.length} filters={filters} onChange={onFilters} /></section>}
         <section>

@@ -126,6 +126,12 @@ function PitchResults({ t, outs, rowsBy, axis }: { t: string; outs: Outing[]; ro
 }
 
 type Pt = { x: number; y: number };
+/** Same hue, darker (f < 0, toward black) or lighter (f > 0, toward white). */
+function shade(hex: string, f: number) {
+  const h = hex.replace("#", ""), n = parseInt(h.length === 3 ? h.split("").map((c) => c + c).join("") : h, 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => Math.round(f < 0 ? c * (1 + f) : c + (255 - c) * f));
+  return `#${ch.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+}
 const avg = (ps: Pt[]) => ({ x: ps.reduce((a, p) => a + p.x, 0) / ps.length, y: ps.reduce((a, p) => a + p.y, 0) / ps.length });
 const ROWS: { key: "velo" | "spin" | "ivb" | "hb" | "relH" | "relS" | "ext"; label: string; unit: string; dp: number }[] = [
   { key: "velo", label: "Velo", unit: "mph", dp: 1 }, { key: "spin", label: "Spin", unit: "rpm", dp: 0 }, { key: "ivb", label: "IVB", unit: "in", dp: 1 },
@@ -185,7 +191,7 @@ function ShapePlots({ t, outs, i, n, rowsBy, types, throws, unusual, moved, onCl
             <Scatter title="Release point" sub="pitcher's view · feet" t={t} types={types} base={base} now={now} flag={moved} flagText="Release moved" others={others}
               pt={(r) => { const q = releaseOf(r); return { x: q.side, y: q.height }; }} unit=" ft" dp={2} xl={["◀ 1B side", "3B side ▶"]} yl="Height" xName="side" yName="height" dom={[-4, 4, 0, 8]} step={1} />
           </div>
-          <p className="hint">Movement is a standard plot centered on 0,0; release is centered on the rubber. Hollow dots = his normal; solid dots = this {one}. White ring = normal average, filled dot = this {one}'s average, arrow = the change.</p>
+          <p className="hint">Movement is a standard plot centered on 0,0; release is centered on the rubber. Dark dots = his normal; light dots = this {one}. Bigger white-outlined dots = the averages (dark = normal, light = this {one}); arrow = the change.</p>
         </>
       )}
     </div>
@@ -217,6 +223,7 @@ function Scatter({ title, sub, t, types, base, now, flag, flagText, others, pt, 
   const inb = (p: Pt) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
   const k = (S - 2 * P) / (x1 - x0);
   const col = pitchColor(t), hot = flag ? "#ffb300" : col;
+  const oldC = shade(col, -0.2), newC = shade(col, 0.6);
   const dx = mN.x - mB.x, dy = mN.y - mB.y, far = Math.hypot(dx * k, dy * k) > 6;
   const sg = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(dp)}${unit}`;
   const id = `sp-ah-${title.replace(/\W/g, "")}-${t.replace(/\W/g, "")}`;
@@ -232,12 +239,13 @@ function Scatter({ title, sub, t, types, base, now, flag, flagText, others, pt, 
         <text className="mvmt-side" x={S - P} y={S + 10} textAnchor="end">{xl[1]}</text>
         <text className="mvmt-side" x={P + 2} y={P - 8}>{yl} ▲</text>
         {oth.filter((x) => inb(x.p)).map((x, j) => <circle key={`o${j}`} cx={X(x.p.x)} cy={Y(x.p.y)} r={2} fill={pitchColor(x.r.type)} opacity={0.35} />)}
-        {bT.filter(inb).map((p, j) => <circle key={`b${j}`} cx={X(p.x)} cy={Y(p.y)} r={2.8} fill="none" stroke={col} strokeWidth={1} opacity={0.6} />)}
-        {nT.filter(inb).map((p, j) => <circle key={`n${j}`} cx={X(p.x)} cy={Y(p.y)} r={2.8} fill={col} />)}
-        <circle cx={X(mB.x)} cy={Y(mB.y)} r={4.5} fill="none" stroke="#ffffff" strokeWidth={1.6} />
+        {bT.filter(inb).map((p, j) => <circle key={`b${j}`} cx={X(p.x)} cy={Y(p.y)} r={2.6} fill={oldC} opacity={0.75} />)}
+        {nT.filter(inb).map((p, j) => <circle key={`n${j}`} cx={X(p.x)} cy={Y(p.y)} r={2.8} fill={newC} stroke="#0b1424" strokeWidth={0.6} />)}
+        <circle cx={X(mB.x)} cy={Y(mB.y)} r={5} fill={oldC} stroke="#ffffff" strokeWidth={1.4} />
         {far && <line x1={X(mB.x)} y1={Y(mB.y)} x2={X(mN.x)} y2={Y(mN.y)} stroke={hot} strokeWidth={2.2} markerEnd={`url(#${id})`} />}
-        <circle cx={X(mN.x)} cy={Y(mN.y)} r={4.5} fill={hot} stroke="#ffffff" strokeWidth={1.4} />
+        <circle cx={X(mN.x)} cy={Y(mN.y)} r={5} fill={newC} stroke="#ffffff" strokeWidth={1.4} />
       </svg>
+      <div className="sp-key"><span><i style={{ background: oldC }} />Before (his normal)</span><span><i style={{ background: newC }} />Now</span></div>
       <p className="sp-cap">Normal {mB.x.toFixed(dp)}{unit} {xName}, {mB.y.toFixed(dp)}{unit} {yName} → now {mN.x.toFixed(dp)}{unit}, {mN.y.toFixed(dp)}{unit} · <b>{sg(dy)} {yName}, {sg(dx)} {xName}</b></p>
     </figure>
   );
