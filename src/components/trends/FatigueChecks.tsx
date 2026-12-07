@@ -26,6 +26,8 @@ export default function FatigueChecks({ staff, st }: { staff: PitcherSummary[]; 
   const [res, setRes] = useState<null | { pace: { n: number; med: number; within: number; w05: number } | null; drift: Record<"shape" | "delivery", { early: number; earlyN: number; all: number; allN: number }>; pins: { n: number; hit: number; rows: { who: string; date: string; kind: string; hit: boolean }[] } }>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { fetch("/data/checks/outs.json").then((r) => (r.ok ? r.json() : null)).then(setOuts).catch(() => setOuts(null)); }, []);
+  const [carry, setCarry] = useState<{ n: number; parks: number; test_textbook: { mae: number; bias: number }; test_fitted: { mae: number; bias: number; within20: number }; data_per_1pct_air: number; data_per_mph_tail: number } | null>(null);
+  useEffect(() => { fetch("/data/checks/carry.json").then((r) => (r.ok ? r.json() : null)).then(setCarry).catch(() => {}); }, []);
 
   const run = async () => {
     setBusy(true);
@@ -87,6 +89,8 @@ export default function FatigueChecks({ staff, st }: { staff: PitcherSummary[]; 
           {(["shape", "delivery"] as const).map((k) => { const d = res?.drift[k]; const r = d && d.earlyN ? d.early / d.earlyN : null; return (
             <tr key={k} className={v(r == null ? null : r <= 0.05)}><td>{k === "shape" ? "Shape" : "Delivery"} drift: false alarms in pitches 1–30</td>
               <td>{!d ? "press Run checks" : <>{pct(d.early, d.earlyN)} of {d.earlyN.toLocaleString()} early stretches crossed the line · {pct(d.all, d.allN)} of all stretches</>}</td><td>about 2.5% early (5% at most)</td></tr>); })}
+          <tr className={v(carry ? carry.test_fitted.mae <= 20 && Math.abs(carry.test_fitted.bias) <= 5 : null)}><td>Fly-ball carry model (Game prep weather) vs real D1 fly balls</td>
+            <td>{!carry ? "not run yet" : <>{carry.n.toLocaleString()} fly balls, {carry.parks} parks · textbook model was {carry.test_textbook.bias >= 0 ? "+" : ""}{carry.test_textbook.bias} ft off on average; fitted model: average miss {carry.test_fitted.mae} ft, bias {carry.test_fitted.bias >= 0 ? "+" : ""}{carry.test_fitted.bias} ft, {Math.round(100 * carry.test_fitted.within20)}% within 20 ft (scored on balls it wasn't fit on) · weather in the data: {carry.data_per_1pct_air} ft per 1% denser air, +{carry.data_per_mph_tail} ft per mph of tailwind</>}</td><td>within 20 ft on average, bias under 5 ft</td></tr>
           <tr className={v(res && res.pins.n ? res.pins.hit / res.pins.n >= 0.5 : null)}><td>Flags around pinned grip / mechanics changes</td>
             <td>{!res ? "press Run checks" : res.pins.n ? <>{res.pins.hit} of {res.pins.n} pins had a flag in the next 2 outings</> : "no grip or mechanics pins yet"}</td><td>most pins flagged</td></tr>
         </tbody>
