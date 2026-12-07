@@ -274,12 +274,12 @@ def reference_only(upload=False):
 
 
 # ---------- the run ----------
-def run(open_ftp, upload=False):
+def run(open_ftp, upload=False, full=False):
     s3 = r2()
     f = open_ftp()
     idx = get_json(s3, "index.json.gz")
     state = get_json(s3, "sync/state.json.gz", missing_ok=True) or {}
-    first = not state.get("seen")
+    first = full or not state.get("seen")
     seen = state.get("seen", {})
     done_games = state.get("games", {})                  # game key -> 1 verified / 0 unverified, last copy used
     team_names = dict(state.get("teamNames", {}))

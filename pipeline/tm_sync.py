@@ -472,6 +472,11 @@ if MODE == "datefind":
                 print(f"   {n}: {len(df)} rows, WVU-pitcher rows {wv}, stadium {st}, date {dt}")
     sys.exit(0)
 
+if MODE in ("paceref", "paceref-dry"):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import pace_ref
+    pace_ref.run(lambda quiet=False: FTP(quiet), upload=(MODE == "paceref")); sys.exit(0)
+
 if MODE == "headpeek":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import rosters
@@ -752,6 +757,11 @@ if MODE in ("reference", "reference-dry"):
     import sync
     sync.reference_only(upload=(MODE == "reference"))
     sys.exit(0)
+if MODE == "sync-full":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import sync
+    sync.run(lambda quiet=False: FTP(quiet), upload=True, full=True); sys.exit(0)
+
 if MODE in ("dry", "sync"):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import sync
