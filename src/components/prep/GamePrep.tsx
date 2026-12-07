@@ -109,23 +109,34 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
 
   const gameControls = (
     <>
-          <div className="segmented gp-src" role="radiogroup" aria-label="Conditions">
-            {([["forecast", "Forecast"], ["typical", "Typical month"], ["past", "Past outing"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={src === k} className={src === k ? "is-on" : ""} onClick={() => setSrc(k)}>{l}</button>)}
-          </div>
-          {src === "past" && <label className="gp-field"><span>His outing</span>
+      <div className="gp-step"><span className="gp-num">1</span><span>Conditions from</span>
+        <div className="segmented gp-src" role="radiogroup" aria-label="Conditions">
+          {([["forecast", "Forecast"], ["typical", "Typical month"], ["past", "One of his past outings"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={src === k} className={src === k ? "is-on" : ""} onClick={() => setSrc(k)}>{l}</button>)}
+        </div>
+      </div>
+      {src === "past" ? (
+        <div className="gp-step"><span className="gp-num">2</span>
+          <label className="gp-field"><span>His outing (sets the park, date and time)</span>
             <select value={pastGame} onChange={(e) => pickPast(e.target.value)}>
               <option value="">Pick an outing</option>
-              {pastOuts.map((o) => <option key={o.game} value={o.game}>{o.date} · {o.opp} · {PARKS[o.park].city}</option>)}
+              {pastOuts.map((o) => <option key={o.game} value={o.game}>{o.date} · {o.opp} · {PARKS[o.park].name}</option>)}
             </select>
-          </label>}
+          </label>
+          {pastGame && <span className="hint">{PARKS[park]?.name} · {date} · {time} ET</span>}
+        </div>
+      ) : (
+        <div className="gp-step"><span className="gp-num">2</span>
           <label className="gp-field"><span>Park</span>
             <select value={park} onChange={(e) => setPark(e.target.value)}>
-              <optgroup label="2027 schedule + Big 12">{PARK_LIST.filter(([k]) => DIMS[k]).map(([k, p]) => <option key={k} value={k}>{p.name} · {p.city}</option>)}</optgroup>
+              <optgroup label="2027 schedule + Big 12 (full park drawing)">{PARK_LIST.filter(([k]) => DIMS[k]).map(([k, p]) => <option key={k} value={k}>{p.name} · {p.city}</option>)}</optgroup>
               <optgroup label="Other parks (weather only)">{PARK_LIST.filter(([k]) => !DIMS[k]).map(([k, p]) => <option key={k} value={k}>{p.name} · {p.city}</option>)}</optgroup>
             </select>
           </label>
           <label className="gp-field"><span>Date</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-          <label className="gp-field"><span>First pitch (Eastern)</span><input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+          {src === "forecast" && <label className="gp-field"><span>First pitch (Eastern)</span><input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>}
+          <span className="hint">{src === "forecast" ? "Forecasts reach about 16 days out; past that, the park's typical weather for the month is used." : "10-year average at game time for that month."}</span>
+        </div>
+      )}
     </>
   );
 
@@ -138,11 +149,6 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
           {loading && <p className="hint">Loading pitches…</p>}
         </section>
         {pitcher && <section className="dfilter-sec"><FilterPanel all={pitcher.pitches} selected={rows.length} filters={filters} onChange={onFilters} /></section>}
-        <section>
-          <div className="sec-title">Game</div>
-          {gameControls}
-          <p className="hint">Forecasts go about 2 weeks out. Further out, Big 12 parks use their typical weather for that month.</p>
-        </section>
       </aside>
       <main className="ars-main gp-main">
         <div className="tv-tabs" role="tablist" aria-label="Game prep views">

@@ -1590,3 +1590,8 @@ td.pos { color: #66bb6a; } td.neg { color: #ef5350; }
 .gp-bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
 .gp-bar .gp-field { margin: 0; min-width: 160px; }
 .gp-bar .gp-src { margin: 0; }
+.gp-bar { flex-direction: column; align-items: stretch; }
+.gp-step { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; }
+.gp-step > span:not(.gp-num):not(.hint) { font-size: 12.5px; color: var(--muted); align-self: center; }
+.gp-num { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--wvu-gold); color: #0b1424; font: 700 12px var(--font-cond); align-self: center; }
+.gp-step .hint { align-self: center; margin: 0; }
