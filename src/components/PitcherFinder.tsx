@@ -145,9 +145,10 @@ function Profile({ p, onOpen }: { p: PitcherSummary; onOpen: () => void }) {
         <span className="fc-name">{p.name}</span>
         <span className="pf-line">{line1}</span>
         {size && <span className="fc-meta">{size}</span>}
-        {(r?.home || r?.prev || r?.hs) && <span className="fc-meta pf-home" title={[r?.home, r?.prev && `previous school: ${r.prev}`, r?.hs && `high school: ${r.hs}`].filter(Boolean).join(" · ")}>{[r?.home, r?.prev ?? r?.hs].filter(Boolean).join(" · ")}</span>}
+        {r?.home && <span className="fc-meta pf-home">{r.home}</span>}
+        {(r?.prev || r?.hs) && <span className="fc-meta pf-home" title={r?.prev ? "Previous school" : "High school"}>{r?.prev ? `From ${r.prev}` : r?.hs}</span>}
         <span className="pf-team">{isWvu ? "West Virginia" : teamLabel(p.team ?? "")}{p.conf ? ` · ${p.conf}` : ""}</span>
-        <span className="fc-meta">{p.n.toLocaleString()} pitches{p.games ? ` · ${p.games} games` : ""} · {seasonSpan(p)}</span>
+        <span className="fc-meta" title={seasonsOf(p).join(", ")}>{p.n.toLocaleString()} pitches{p.games ? ` · ${p.games} games` : ""}</span>
       </span>
     </button>
   );
