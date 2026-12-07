@@ -18,9 +18,9 @@ PARKS = {
     "coastal": (33.7935, -79.0152), "uscupstate": (35.003968, -81.970142), "maryland": (38.98917, -76.94417),
     "uofhouston": (29.7267, -95.3452), "johneulianopark": (28.609435, -81.196105), "jackcookfield": (38.428118, -82.42018),
     "gomart": (38.349028, -81.625111), "charlescost": (40.4452, -79.9662), "brighamyoung": (40.255, -111.6525),
-    "uarizona": (32.2133, -110.9192), "tcu": (32.7075, -97.3683), "lubranopark": (40.81194, -77.85083),
+    "uarizona": (32.2133, -110.9192), "tcu": (32.70314, -97.37247), "lubranopark": (40.81194, -77.85083),
     "hagerstownballpark": (39.6406, -77.7239), "phoenixmunicipal": (33.44889, -111.95556), "baylor": (31.5508, -97.1078),
-    "ucincinnati": (39.130102, -84.513644), "kansasuniversity": (38.952955, -95.252938), "kansasstate": (39.2045, -96.5925),
+    "ucincinnati": (39.130102, -84.513644), "kansasuniversity": (38.952955, -95.252938), "kansasstate": (39.19917, -96.59708),
     "okstate": (36.130975, -97.068777), "danlawfield": (33.5886, -101.8767), "utah": (40.753111, -111.844361),
 }
 OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
