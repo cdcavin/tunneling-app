@@ -472,6 +472,11 @@ if MODE == "datefind":
                 print(f"   {n}: {len(df)} rows, WVU-pitcher rows {wv}, stadium {st}, date {dt}")
     sys.exit(0)
 
+if MODE == "headpeek":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import rosters
+    rosters.peek(); rosters.peek("https://pittsburghpanthers.com/sports/baseball/roster"); sys.exit(0)
+
 if MODE in ("rosters", "rosters-dry"):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import rosters

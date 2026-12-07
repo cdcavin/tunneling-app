@@ -227,3 +227,28 @@ def run(upload=False):
         print(f"wrote {len(out_idx)} rosters")
     else:
         print("DRY RUN: nothing written.")
+
+
+def peek(url="https://wvusports.com/sports/baseball/roster"):
+    """Diagnostics: how a roster page carries headshots (img tags, JSON blobs) so parse() can read them."""
+    r = requests.get(url, headers=UA, timeout=30)
+    html = r.text
+    print("HTTP", r.status_code, "len", len(html))
+    soup = BeautifulSoup(html, "html.parser")
+    imgs = soup.find_all("img")
+    print("img tags:", len(imgs))
+    for im in imgs[:40]:
+        print("  IMG", {k: (v if isinstance(v, str) else " ".join(v))[:160] for k, v in im.attrs.items() if k in ("src", "data-src", "srcset", "data-srcset", "alt", "class")})
+    a = next((a for a in soup.find_all("a", href=True) if PLAYER.search(a["href"])), None)
+    if a:
+        box = a
+        for _ in range(6):
+            if box.parent is None: break
+            box = box.parent
+            if box.find("img"): break
+        print("FIRST CARD HTML:\n", str(box)[:3000])
+    for pat in (r'"image"\s*:\s*\{[^}]{0,300}\}', r'headshot[^"]{0,40}"\s*:\s*"[^"]{0,200}"', r'https?://[^"\s]+?\.(?:jpg|jpeg|png|webp)[^"\s]{0,60}'):
+        hits = re.findall(pat, html)
+        print("PATTERN", pat[:30], len(hits), hits[:5])
+    for m in re.finditer(r'<script[^>]*>(.{0,200})', html):
+        if "roster" in m.group(1).lower() or "player" in m.group(1).lower(): print("SCRIPT", m.group(1)[:200])

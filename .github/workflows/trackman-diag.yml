@@ -27,6 +27,6 @@ jobs:
         run: |
           MODE=$(head -1 .github/diag-mode | tr -d "[:space:]")
           case "$MODE" in
-            v3folders|batpeek|batpeek2|teamcodes|peek|explore|rosters-dry|cvcompare) MODE=$MODE python -I pipeline/tm_sync.py ;;
+            v3folders|batpeek|batpeek2|teamcodes|peek|explore|rosters-dry|cvcompare|headpeek) MODE=$MODE python -I pipeline/tm_sync.py ;;
             *) echo "not a read-only check - $MODE"; exit 1 ;;
           esac
