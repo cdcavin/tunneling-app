@@ -482,6 +482,11 @@ if MODE in ("paceref", "paceref-dry"):
     import pace_ref
     pace_ref.run(lambda quiet=False: FTP(quiet), upload=(MODE == "paceref")); sys.exit(0)
 
+if MODE == "parktiles":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import park_tiles
+    park_tiles.run(); sys.exit(0)
+
 if MODE == "parkgeo":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import park_geo
