@@ -1557,3 +1557,9 @@ button.primary.wide { width: 100%; }
 .fz-verdict { margin: 8px 0 0; padding: 6px 10px; border-radius: 4px; font-size: 13px; background: var(--raised); }
 .fz-verdict.bad { border-left: 3px solid #ef5350; } .fz-verdict.ok { border-left: 3px solid #66bb6a; } .fz-verdict.dim { border-left: 3px solid var(--line); color: var(--muted); }
 .sn-tile small { display: block; font-size: 10.5px; margin-top: 2px; }
+
+.tvo { margin-top: 12px; }
+.tvo-t td, .tvo-t th { padding: 5px 10px; font-size: 12.5px; }
+.tvo-t .tvo-n td { color: var(--muted); }
+.tvo-corr { margin: 12px 0; }
+.tvn-diff.good { color: #66bb6a; } .tvn-diff.bad { color: #ef5350; }

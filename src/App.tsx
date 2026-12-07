@@ -20,6 +20,7 @@ import Leaderboard from "./components/Leaderboard";
 import { readJson } from "./lib/json";
 import PitcherFinder from "./components/PitcherFinder";
 import SepReference from "./components/SepReference";
+import TunnelOverall from "./components/TunnelOverall";
 import { comboKey, gradeOf, useReference } from "./lib/reference";
 import { realLoc } from "./lib/arsenal";
 import { atWvuPark, realPairs, type RealPair } from "./lib/pairs";
@@ -521,6 +522,7 @@ export default function App() {
               b={{ label: "B", type: next.type, coeffs: nextAimed, spin: actual ? actual.next.spin : next.spin, row: actual ? actual.next : null, typeRows: nextTypeRows }} />
           )}
           <SepReference rows={rows} anchorType={last?.type ?? null} tunnelType={next?.type ?? null} sep={geo ? geo.decisionSep : null} />
+          {pitcher && <TunnelOverall rows={rows} />}
 
           {last && next && (
             <section className="card angles-sec">
