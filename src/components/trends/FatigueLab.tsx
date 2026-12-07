@@ -5,7 +5,6 @@ import { pitchColor } from "../../lib/pitchColors";
 import { useCalls } from "../../lib/calls";
 import { WVU_CODES } from "../../lib/pairs";
 import { loadWvu, staffFresh } from "../../lib/wvuStaff";
-import FatigueChecks from "./FatigueChecks";
 import type { Pitcher, PitcherSummary } from "../../lib/types";
 import {
   BIN, FEATS, FRESH, MIN_TYPE, Z975, type Feat, declineOnset, driftOuting, efficiency, freshScores, mean, phi, pickNull, median, missesOf, paceOf, primaryFb, quant,
@@ -118,8 +117,6 @@ export default function FatigueLab({ gameOuts, rowsBy, staff, pid, range }: Prop
       <QuadCard per={per} ci={ci} d1={d1} role={role} yr={yr} team={team} pid={pid} />
 
       <MissCard outs={outs} allRows={allRows} ci={ci} calls={calls} />
-
-      <FatigueChecks staff={staff} st={st} />
     </>
   );
 }
