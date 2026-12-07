@@ -34,14 +34,14 @@ export default function FatigueLab({ gameOuts, rowsBy }: Props) {
   const rows = cur ? rowsBy.get(cur.game) ?? [] : [];
   const shape = useMemo(() => (cur ? driftOuting(rows, allRows, "shape", ref) : null), [cur, rows, allRows, ref]);
   const deliv = useMemo(() => (cur ? driftOuting(rows, allRows, "delivery", ref) : null), [cur, rows, allRows, ref]);
-  const fb = useMemo(() => primaryFb(allRows.flat()), [allRows]);
+  const fb = useMemo(() => primaryFb(rows) ?? primaryFb(allRows.flat()), [rows, allRows]);
   const dec = useMemo(() => (cur && fb ? declineOnset(rows, fb) : null), [cur, rows, fb]);
   const per = useMemo(() => outs.map((o, i) => {
     const rs = allRows[i], pace = paceOf(rs, st ?? undefined), e = efficiency(rs);
     const ps = pace.map((p) => p.s), med = ps.length >= 5 ? median(ps) : null;
     return { o, pace, ps, med, e, spo: med != null && e.ppo != null ? med * e.ppo : null };
   }), [outs, allRows, st]);
-  const onsets = useMemo(() => outs.map((o, i) => ({ o, shape: driftOuting(allRows[i], allRows, "shape", "usual").onset, deliv: driftOuting(allRows[i], allRows, "delivery", "usual").onset, velo: fb ? declineOnset(allRows[i], fb)?.at ?? null : null })), [outs, allRows, fb]);
+  const onsets = useMemo(() => outs.map((o, i) => ({ o, shape: driftOuting(allRows[i], allRows, "shape", "usual").onset, deliv: driftOuting(allRows[i], allRows, "delivery", "usual").onset, velo: (() => { const f = primaryFb(allRows[i]); return f ? declineOnset(allRows[i], f)?.at ?? null : null; })() })), [outs, allRows, fb]);
 
   if (!cur) return <section className="card tr-sec"><div className="sec-title">Fatigue</div><p className="hint">No game outings with 10+ pitches in this range.</p></section>;
   const ci = outs.indexOf(cur), pc = per[ci];
@@ -93,8 +93,9 @@ function FlagStrip({ shape, deliv, dec, pace, paceMed, ppoMed, d1 }: {
 }) {
   const chips: { lvl: "red" | "amb" | "ok"; t: string; d: string }[] = [];
   const drv = (x: DriftOuting | null) => { const b = x?.bins.find((y) => y.from === x.onset); return b?.driver ? `${b.driver.type} ${b.driver.label.toLowerCase()} ${sgn(b.driver.d, b.driver.dp)}${b.driver.unit === "°" ? "°" : ` ${b.driver.unit}`}` : ""; };
-  chips.push(shape?.onset != null ? { lvl: "red", t: `Shape drifted from pitch ${shape.onset}`, d: drv(shape) } : { lvl: "ok", t: "Shape held", d: shape?.bins.length ? `max ${f1(shape.maxZ)} vs ${Z975} line` : "not enough pitches" });
-  chips.push(deliv?.onset != null ? { lvl: "red", t: `Delivery drifted from pitch ${deliv.onset}`, d: drv(deliv) } : { lvl: "ok", t: "Delivery held", d: deliv?.bins.length ? `max ${f1(deliv.maxZ)} vs ${Z975} line` : "not enough pitches" });
+  const from1 = (x: DriftOuting | null) => x?.onset === 1;
+  chips.push(shape?.onset != null ? { lvl: from1(shape) ? "amb" : "red", t: from1(shape) ? "Shape off his usual from pitch 1" : `Shape drifted from pitch ${shape.onset}`, d: drv(shape) } : { lvl: "ok", t: "Shape held", d: shape?.bins.length ? `max ${f1(shape.maxZ)} vs ${Z975} line` : "not enough pitches" });
+  chips.push(deliv?.onset != null ? { lvl: from1(deliv) ? "amb" : "red", t: from1(deliv) ? "Delivery off his usual from pitch 1" : `Delivery drifted from pitch ${deliv.onset}`, d: drv(deliv) } : { lvl: "ok", t: "Delivery held", d: deliv?.bins.length ? `max ${f1(deliv.maxZ)} vs ${Z975} line` : "not enough pitches" });
   if (dec) chips.push(dec.at != null ? { lvl: "red", t: `Velo dropped at pitch ${dec.at}`, d: `${f1(dec.before)} → ${f1(dec.after)} mph` } : { lvl: "ok", t: "No velo drop", d: `${f1(dec.before)} → ${f1(dec.after)} mph at its biggest split` });
   if (pace.med != null && paceMed != null) { const d = pace.med - paceMed; chips.push({ lvl: d > 3 ? "red" : d > 1.5 ? "amb" : "ok", t: `Pace ${f1(pace.med)} s`, d: `${sgn(d)} s vs his median${d1?.pace ? ` · D1 ${f1(d1.pace.med)} s` : ""}` }); }
   if (pace.e.ppo != null && ppoMed != null) { const d = pace.e.ppo - ppoMed; chips.push({ lvl: d > 1 ? "red" : d > 0.5 ? "amb" : "ok", t: `${f1(pace.e.ppo)} pitches/out`, d: `${sgn(d)} vs his median${d1?.ppo ? ` · D1 ${f1(d1.ppo.med)}` : ""}` }); }
@@ -127,7 +128,7 @@ function DriftCard({ title, sub, d, kind, n }: { title: string; sub: string; d: 
         <text className="tc-tick" x={(L + W - R) / 2} y={H - 3} textAnchor="middle">pitch count ({n} total)</text>
       </svg>
       <p className="hint fz-read">{h ? <>Pitches {h.from}–{h.to}: {f1(h.z)} ({h.n} pitches){h.driver ? <> · biggest mover: {h.driver.type} {h.driver.label.toLowerCase()} {sgn(h.driver.d, h.driver.dp)}{h.driver.unit === "°" ? "°" : ` ${h.driver.unit}`}</> : null}</> : "Hover a point for what moved most."}</p>
-      <p className="hint">How far each stretch's averages sit from fresh, all his pitch types at once ({kind === "shape" ? "shape" : "delivery"} measured against each type's own fresh numbers and how much they normally vary together). On a z scale: 0 = typical, above {Z975} = more than 97.5% of fresh stretches. Drifting = two stretches in a row above the line.</p>
+      <p className="hint">How far each stretch's averages sit from fresh, all his pitch types at once ({kind === "shape" ? "shape" : "delivery"} measured against each type's own fresh numbers, how much they normally vary together, and, against his usual, how much his fresh numbers normally move from one outing to the next). On a z scale: 0 = typical, above {Z975} = more than 97.5% of fresh stretches. Drifting = two stretches in a row above the line. Above it from pitch 1 means the day started off his usual, not that he tired; switch to "vs today's first 25" to read fatigue alone.</p>
     </section>
   );
 }

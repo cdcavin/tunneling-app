@@ -71,15 +71,25 @@ export const Z975 = 1.96;
 export interface DriftBin { b: number; from: number; to: number; z: number; n: number; driver: { key: string; label: string; unit: string; dp: number; d: number; type: string } | null }
 export interface DriftOuting { bins: DriftBin[]; onset: number | null; maxZ: number; types: string[] }
 
-interface Base { c: number[]; S: number[][]; Si: number[][]; sd: number[]; n: number }
+interface Base { c: number[]; S: number[][]; Si: number[][]; sd: number[]; n: number; B: number[][] }
 /** His usual fresh numbers per pitch type: first FRESH pitches of every game outing except the one being read. */
 export function freshBase(outRows: PitchRow[][], t: string, kind: DriftKind, skip?: PitchRow[]): Base | null {
   const fs = FEATS[kind];
-  const pool = outRows.filter((rs) => rs !== skip).flatMap((rs) => inOrder(rs).slice(0, FRESH).filter((r) => r.type === t));
-  const vs = vecs(pool, fs);
+  const per = outRows.filter((rs) => rs !== skip).map((rs) => vecs(inOrder(rs).slice(0, FRESH).filter((r) => r.type === t), fs));
+  const vs = per.flat();
   if (vs.length < 8) return null;
   const c = centerOf(vs, fs), S = cov(vs, c, fs), Si = inv(S);
-  return Si ? { c, S, Si, sd: S.map((r, i) => Math.sqrt(r[i])), n: vs.length } : null;
+  // How much his fresh averages move from one outing to the next (beyond pitch-to-pitch noise): a stretch is judged
+  // against that too, so an ordinary day-to-day difference isn't called drift.
+  const k = fs.length, B = Array.from({ length: k }, () => Array(k).fill(0));
+  const ms = per.filter((v) => v.length >= 3).map((v) => ({ m: centerOf(v, fs), n: v.length }));
+  if (ms.length >= 4) {
+    for (const { m } of ms) { const d = diff(m, c, fs); for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) B[i][j] += d[i] * d[j]; }
+    const nbar = mean(ms.map((x) => x.n));
+    for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) B[i][j] = B[i][j] / (ms.length - 1) - (i === j ? S[i][j] / nbar : 0);
+    for (let i = 0; i < k; i++) { B[i][i] = Math.max(0, B[i][i]); for (let j = 0; j < k; j++) if (i !== j) B[i][j] *= 0.5; }
+  }
+  return Si ? { c, S, Si, sd: S.map((r, i) => Math.sqrt(r[i])), n: vs.length, B } : null;
 }
 
 /** One outing read in stretches of BIN pitches: how far each stretch's average sits from fresh, over all his pitch types. */
@@ -104,9 +114,12 @@ export function driftOuting(rs: PitchRow[], all: PitchRow[][], kind: DriftKind, 
       const v = vecs(part.filter((r) => r.type === t), fs);
       if (v.length < 2) continue;
       const m = centerOf(v, fs), d = diff(m, base.c, fs);
-      let q = 0; for (let i = 0; i < fs.length; i++) for (let j = 0; j < fs.length; j++) q += d[i] * base.Si[i][j] * d[j];
-      D += v.length * q; df += fs.length; n += v.length;
-      d.forEach((x, j) => { const s = Math.abs(x) / base.sd[j] * Math.sqrt(v.length); if (s > bestAbs) { bestAbs = s; best = { key: fs[j].key, label: fs[j].label, unit: fs[j].unit, dp: fs[j].dp, d: x, type: t }; } });
+      const M = base.S.map((row, i) => row.map((x, j) => x / v.length + (ref === "usual" ? base.B[i][j] : 0)));
+      const Mi = inv(M);
+      if (!Mi) continue;
+      let q = 0; for (let i = 0; i < fs.length; i++) for (let j = 0; j < fs.length; j++) q += d[i] * Mi[i][j] * d[j];
+      D += q; df += fs.length; n += v.length;
+      d.forEach((x, j) => { const s = Math.abs(x) / Math.sqrt(M[j][j]); if (s > bestAbs) { bestAbs = s; best = { key: fs[j].key, label: fs[j].label, unit: fs[j].unit, dp: fs[j].dp, d: x, type: t }; } });
     }
     if (df) bins.push({ b, from: b * BIN + 1, to: Math.min(seq.length, (b + 1) * BIN), z: chiZ(D, df), n, driver: best });
   }
