@@ -101,21 +101,27 @@ function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "
   return (
     <div className="fz-grid2b pv">
       <svg viewBox={`0 0 ${S} ${S}`} className="tv-svg pv-svg" role="img" aria-label="Park from above with wind and fly balls">
-        <path d={`M${cx},${cy} ${fence.map(([x, y]) => `L${x},${y}`).join(" ")} Z`} className="pv-grass" />
+        <defs>
+          <radialGradient id="pv-g" cx="50%" cy="100%" r="100%"><stop offset="0" stopColor="#2f6b3a" /><stop offset="1" stopColor="#1f4a29" /></radialGradient>
+          <pattern id="pv-stripe" width="28" height="28" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="14" height="28" fill="rgba(255,255,255,.035)" /></pattern>
+          <clipPath id="pv-clip"><path d={`M${cx},${cy} ${fence.map(([x, y]) => `L${x},${y}`).join(" ")} Z`} /></clipPath>
+        </defs>
+        <path d={`M${cx},${cy} ${fence.map(([x, y]) => `L${x},${y}`).join(" ")} Z`} fill="url(#pv-g)" />
+        <path d={`M${cx},${cy} ${fence.map(([x, y]) => `L${x},${y}`).join(" ")} Z`} fill="url(#pv-stripe)" />
+        <path d={fence.map(([x, y], i) => `${i ? "L" : "M"}${x},${y}`).join(" ")} className="pv-track" />
         <path d={`M${cx},${cy} ${grass.map(([x, y]) => `L${x},${y}`).join(" ")} Z`} className="pv-dirt" />
+        {(() => { const b = 90 * k / Math.SQRT2, m = 60.5 * k; return <g className="pv-diamond">
+          <path d={`M${cx},${cy} L${cx + b},${cy - b} L${cx},${cy - 2 * b} L${cx - b},${cy - b} Z`} className="pv-infgrass" />
+          {[[cx + b, cy - b], [cx, cy - 2 * b], [cx - b, cy - b]].map(([x, y], i) => <rect key={i} x={x - 2.5} y={y - 2.5} width={5} height={5} transform={`rotate(45 ${x} ${y})`} fill="#f4f1e8" />)}
+          <circle cx={cx} cy={cy - m} r={3.2} className="pv-mound" /><path d={`M${cx - 3},${cy - 1} h6 v-3 l-3,-3 l-3,3 z`} fill="#f4f1e8" /></g>; })()}
         <path d={fence.map(([x, y], i) => `${i ? "L" : "M"}${x},${y}`).join(" ")} className="pv-fence" />
         <line x1={cx} y1={cy} x2={fence[0][0]} y2={fence[0][1]} className="pv-foul" /><line x1={cx} y1={cy} x2={fence[90][0]} y2={fence[90][1]} className="pv-foul" />
         {([[-45, d.lf, "lf"], [-22.5, d.lcf, "lcf"], [0, d.cf, "cf"], [22.5, d.rcf, "rcf"], [45, d.rf, "rf"]] as const).map(([a, v, key]) => {
-          if (v == null) return null; const [x, y] = P(v + 18, a); const w = wallAt(d, a);
-          return <text key={key} x={x} y={y} className="pv-dim" textAnchor="middle">{v}′{key === "lf" || key === "cf" || key === "rf" ? <tspan x={x} dy={11} className="pv-wall">{w.known ? `${Math.round(w.h)}′ wall` : ""}</tspan> : null}</text>;
+          if (v == null) return null; const [x, y] = P(v + 20, a); const w = wallAt(d, a);
+          return <g key={key}><text x={x} y={y} className="pv-dim" textAnchor="middle">{v}</text>{(key === "lf" || key === "cf" || key === "rf") && w.known && <text x={x} y={y + 11} className="pv-wall" textAnchor="middle">{Math.round(w.h)} ft wall</text>}</g>;
         })}
-        {rel != null && air.windMph! >= 3 && [[-110, 260], [0, 260], [110, 260], [-60, 180], [60, 180]].map(([dx, dy], i) => {
-          const a = (rel * Math.PI) / 180, len = Math.min(70, 18 + air.windMph! * 3);
-          const x0 = cx + dx - (Math.sin(a) * len) / 2, y0 = cy - dy + (Math.cos(a) * len) / 2, x1 = cx + dx + (Math.sin(a) * len) / 2, y1 = cy - dy - (Math.cos(a) * len) / 2;
-          return <g key={i}><line x1={x0} y1={y0} x2={x1} y2={y1} className="pv-wind" markerEnd="url(#pv-ah)" /></g>;
-        })}
-        <defs><marker id="pv-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7fd3ff" /></marker>
-          <marker id="pv-ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#eaaa00" /></marker></defs>
+        {rel != null && air.windMph! >= 3 && <g clipPath="url(#pv-clip)"><WindFlow cx={cx} cy={cy - 220 * k} span={S} rel={rel} mph={air.windMph!} /></g>}
+        <defs><marker id="pv-ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#eaaa00" /></marker></defs>
         {mode === "generic" && generic.map((g) => { const [x0, y0] = P(g.lab, g.ang), [x1, y1] = P(g.here, g.ang);
           return <g key={g.ang}><circle cx={x0} cy={y0} r={4} fill="none" stroke="#fff" strokeWidth={1.2} />
             {Math.abs(g.here - g.lab) > 3 && <line x1={x0} y1={y0} x2={x1} y2={y1} stroke="#eaaa00" strokeWidth={1.4} markerEnd="url(#pv-ah2)" />}
@@ -123,7 +129,8 @@ function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "
         {mode === "hitter" && hit.map((h, i) => { const [x0, y0] = P(h.was, h.ang), [x1, y1] = P(h.here, h.ang);
           return <g key={i}><circle cx={x0} cy={y0} r={1.8} fill="rgba(255,255,255,.35)" /><line x1={x0} y1={y0} x2={x1} y2={y1} stroke="rgba(234,170,0,.5)" strokeWidth={0.8} />
             <circle cx={x1} cy={y1} r={2.4} fill={h.over1 ? "#ef5350" : "#eaaa00"} /></g>; })}
-        <text x={12} y={20} className="pv-lbl">N ↑ {d.bearing != null ? `· field faces ${comp(d.bearing)} (${Math.round(d.bearing)}°)` : "· park orientation not on file"}</text>
+        {windOk && <WindBadge x={18} y={18} rel={rel} mph={air.windMph!} from={air.windFromDeg!} typical={typ} />}
+        <text x={S - 12} y={S - 10} className="pv-faces" textAnchor="end">{d.bearing != null ? `field faces ${comp(d.bearing)}` : "park orientation not on file"}</text>
       </svg>
       <div>
         <div className="sn-tile pv-wind-t"><span>Wind</span><b>{windText}</b></div>
@@ -136,6 +143,36 @@ function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "
         <p className="hint">{mode === "generic" ? "A fly ball that carries 400 ft in the lab, hit to each part of the park: white ring = 400 ft, gold = where the same ball lands here, with this air and wind (model fitted to 15,089 D1 fly balls: lands within 18 ft on average)." : "Each fly ball he's hit (10°+ launch, Trackman), from where it actually landed (faint) to where it lands in this air and wind (gold, red = clears the fence). His real distance is scaled by the physics ratio, so it assumes his original game had lab-like air."} Wind is the forecast at 10 m along each ball's line, at about half strength (what the D1 fly balls showed); crosswind is left out. Distances: {d.src}{d.gaps === "official" ? " (all five published)" : d.gaps === "satellite" ? (d.unknown ? "" : "; left- and right-center measured off a satellite image, about ±10 ft") : "; left- and right-center not published, drawn on a curve"}. {d.note ?? ""}{!d.walls ? " Walls drawn at 10 ft (not published)." : d.walls.note ? ` Walls: ${d.walls.note}.` : ""} Lab = indoors in Morgantown, {LAB_TEMP_F}°F, {LAB_RH}% humidity, no wind.</p>
       </div>
     </div>
+  );
+}
+
+/** Thin streaks drifting across the park the way the wind blows: faster and longer when it's stronger. */
+function WindFlow({ cx, cy, span, rel, mph }: { cx: number; cy: number; span: number; rel: number; mph: number }) {
+  const n = 34, len = 14 + Math.min(30, mph * 1.6), dur = Math.max(1.6, 9 - mph * 0.35);
+  const streaks = useMemo(() => Array.from({ length: n }, (_, i) => {
+    const r1 = Math.sin(i * 12.9898) * 43758.5453, r2 = Math.sin(i * 78.233) * 12345.678, r3 = Math.sin(i * 3.7) * 999.1;
+    return { x: (r1 - Math.floor(r1) - 0.5) * span * 0.95, y: (r2 - Math.floor(r2) - 0.5) * span * 0.95, delay: -(r3 - Math.floor(r3)) * dur };
+  }), [span, dur]);
+  return (
+    <g transform={`rotate(${rel} ${cx} ${cy})`} className="pv-flow" style={{ ["--pv-travel" as string]: `${-span * 0.35}px` }}>
+      {streaks.map((s, i) => <line key={i} x1={cx + s.x} y1={cy + s.y + len / 2} x2={cx + s.x} y2={cy + s.y - len / 2} className="pv-streak" style={{ animationDuration: `${dur}s`, animationDelay: `${s.delay}s` }} />)}
+    </g>
+  );
+}
+
+/** Compact wind dial: arrow points where the wind blows on this field (up = toward center field). */
+function WindBadge({ x, y, rel, mph, from, typical }: { x: number; y: number; rel: number | null; mph: number; from: number; typical: boolean }) {
+  const r = 22, c = [x + r, y + r] as const;
+  const label = mph < 3 ? "CALM" : rel == null ? `FROM ${comp(from)}` : Math.abs(rel) <= 60 ? `OUT TO ${FIELD(rel).toUpperCase()}` : Math.abs(rel) >= 120 ? `IN FROM ${FIELD(rel > 0 ? rel - 180 : rel + 180).toUpperCase()}` : rel > 0 ? "ACROSS, L TO R" : "ACROSS, R TO L";
+  const a = rel ?? 0;
+  return (
+    <g className="pv-badge">
+      <rect x={x - 6} y={y - 6} width={150} height={2 * r + 12} rx={10} className="pv-badge-bg" />
+      <circle cx={c[0]} cy={c[1]} r={r} className="pv-dial" />
+      {mph >= 3 && <g transform={`rotate(${a} ${c[0]} ${c[1]})`}><path d={`M${c[0]},${c[1] - r + 5} l7,12 h-4.5 v${r + 4} h-5 v${-(r + 4)} h-4.5 z`} className="pv-dial-arrow" /></g>}
+      <text x={x + 2 * r + 10} y={y + r - 2} className="pv-badge-mph">{Math.round(mph)}<tspan className="pv-badge-unit"> mph</tspan></text>
+      <text x={x + 2 * r + 10} y={y + r + 13} className="pv-badge-lbl">{label}{typical ? " · TYPICAL" : ""}</text>
+    </g>
   );
 }
 

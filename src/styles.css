@@ -1602,3 +1602,24 @@ td.pos { color: #66bb6a; } td.neg { color: #ef5350; }
 .fz-mini-t { font: 600 11.5px var(--font-cond); fill: var(--ink); }
 .fz-band { fill: rgba(143,177,217,.14); }
 .fz-name { font: 500 11px var(--font-cond); fill: #c9d6e8; pointer-events: none; } .fz-name.me { font-weight: 700; fill: #eaaa00; font-size: 12.5px; }
+
+/* Park view, sleek */
+.pv-track { fill: none; stroke: #8a6a45; stroke-width: 9; stroke-linejoin: round; opacity: .55; }
+.pv-dirt { fill: #8a6a45; opacity: .75; }
+.pv-infgrass { fill: #2f6b3a; }
+.pv-mound { fill: #8a6a45; stroke: rgba(255,255,255,.15); }
+.pv-fence { fill: none; stroke: #e8eef7; stroke-width: 2.2; stroke-linejoin: round; }
+.pv-foul { stroke: rgba(255,255,255,.75); stroke-width: 1; }
+.pv-dim { font: 700 13px var(--font-cond); fill: #e8eef7; }
+.pv-wall { font: 500 9.5px var(--font-cond); fill: var(--muted); letter-spacing: .04em; }
+.pv-faces { font: 500 10px var(--font-cond); fill: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
+.pv-streak { stroke: rgba(190, 230, 255, .55); stroke-width: 1.6; stroke-linecap: round; animation: pv-drift linear infinite; }
+@keyframes pv-drift { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateY(var(--pv-travel)); opacity: 0; } }
+.pv-flow { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .pv-streak { animation: none; opacity: .6; } }
+.pv-badge-bg { fill: rgba(11, 20, 36, .78); stroke: rgba(255,255,255,.12); }
+.pv-dial { fill: rgba(127, 211, 255, .08); stroke: rgba(127, 211, 255, .5); stroke-width: 1.2; }
+.pv-dial-arrow { fill: #7fd3ff; }
+.pv-badge-mph { font: 700 20px var(--font-cond); fill: #fff; }
+.pv-badge-unit { font-size: 11px; font-weight: 500; fill: var(--muted); }
+.pv-badge-lbl { font: 600 9.5px var(--font-cond); fill: #7fd3ff; letter-spacing: .08em; }
