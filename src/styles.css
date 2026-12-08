@@ -1635,3 +1635,6 @@ td.pos { color: #66bb6a; } td.neg { color: #ef5350; }
 .pv-check-row em { font-style: normal; font-weight: 600; }
 .pv-check-row em.pos { color: #66bb6a; } .pv-check-row em.neg { color: #ef9a9a; }
 .pv-list { max-height: 260px; overflow: auto; margin-top: 8px; }
+.pv-list table td, .pv-list table th { white-space: nowrap; padding-left: 6px; padding-right: 6px; }
+.pv-list .pv-game small { display: block; font-size: 10.5px; color: var(--muted); }
+.pv-list table { font-size: 12px; }
