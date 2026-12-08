@@ -502,6 +502,13 @@ if MODE == "parkgeo":
     import park_geo
     park_geo.run(); sys.exit(0)
 
+if MODE in ("statspeek", "official", "official-dry"):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import official_stats
+    if MODE == "statspeek": official_stats.peek()
+    else: official_stats.run(upload=(MODE == "official"))
+    sys.exit(0)
+
 if MODE == "wxpeek":
     import urllib.request, datetime as _dt
     for t, pk in [((_dt.datetime.utcnow() + _dt.timedelta(days=2)).strftime("%Y-%m-%dT22:00:00Z"), "westvirginia"), ("2026-04-11T19:00:00Z", "danlawfield"), ("2026-05-08T23:00:00Z", "kansasuniversity")]:
