@@ -502,6 +502,14 @@ if MODE == "parkgeo":
     import park_geo
     park_geo.run(); sys.exit(0)
 
+if MODE == "wxpeek":
+    import urllib.request, datetime as _dt
+    for t, pk in [((_dt.datetime.utcnow() + _dt.timedelta(days=2)).strftime("%Y-%m-%dT22:00:00Z"), "westvirginia"), ("2026-04-11T19:00:00Z", "danlawfield"), ("2026-05-08T23:00:00Z", "kansasuniversity")]:
+        u = f"https://expand-wvu-tunneling.cdc00053.workers.dev/api/weather?t={t}&park={pk}"
+        try: print(t, pk, urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "diag"}), timeout=60).read().decode()[:900])
+        except Exception as e: print(t, pk, "ERR", e, getattr(e, "read", lambda: b"")()[:300])
+    sys.exit(0)
+
 if MODE == "hrpeek":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import hr_peek
