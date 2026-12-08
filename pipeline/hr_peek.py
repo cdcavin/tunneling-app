@@ -40,4 +40,4 @@ def kendrick():
             if r.get("la") is None or r["la"] < 15 or r.get("dist") is None or r.get("dir") is None: continue
             out.append([r["d"], g, r.get("ev"), r["la"], r["dir"], r["dist"], r.get("r"), r.get("ht")])
     print("KENDRICK", len(out))
-    print("KJSON", json.dumps(out))
+    for i in range(0, len(out), 60): print("KJSON", json.dumps(out[i:i + 60]))
