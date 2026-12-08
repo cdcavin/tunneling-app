@@ -522,6 +522,11 @@ if MODE == "hrpeek":
     import hr_peek
     hr_peek.run(); sys.exit(0)
 
+if MODE == "kendrickbb":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import hr_peek
+    hr_peek.kendrick(); sys.exit(0)
+
 if MODE == "headpeek":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import rosters

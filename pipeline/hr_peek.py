@@ -23,3 +23,21 @@ def run(team="WES_MOU", who="kelly"):
             print("TARGET", b)
             for r in hr: print("  HR", r["d"], r.get("g"), r.get("ev"), r.get("la"), r.get("dir"), r.get("dist"))
             print("DUMP", json.dumps([[r["d"], r.get("g"), r.get("ev"), r.get("la"), r.get("dir"), r.get("dist"), r.get("r"), r.get("ht")] for r in fb]))
+
+
+def kendrick():
+    s3 = r2()
+    idx = get_json(s3, "hitters/index.json.gz")
+    teams = list((idx.get("teams") or idx).keys())
+    out = []
+    for t in teams:
+        try: rows = get_json(s3, f"hitters/{t}.json.gz")
+        except Exception as e: print("skip", t, e); continue
+        rows = rows.get("rows", rows) if isinstance(rows, dict) else rows
+        for r in rows:
+            g = r.get("g") or ""
+            if not ("WestVirginia" in g or "MonogaliaCounty" in g): continue
+            if r.get("la") is None or r["la"] < 15 or r.get("dist") is None or r.get("dir") is None: continue
+            out.append([r["d"], g, r.get("ev"), r["la"], r["dir"], r["dist"], r.get("r"), r.get("ht")])
+    print("KENDRICK", len(out))
+    print("KJSON", json.dumps(out))
