@@ -1,0 +1,28 @@
+name: CV clock sync test
+on:
+  push:
+    branches: [expand]
+    paths: ["cv/.run"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu && pip install ultralytics==8.3.40 opencv-python-headless==4.10.0.84 cryptography==44.0.0 certifi
+      - name: Run
+        run: |
+          set -a; . cv/.run; set +a
+          python cv/actions_sync_test.py
+      - name: Push encrypted result
+        if: always()
+        run: |
+          if [ -f /tmp/cvout/review.bin ]; then
+            git config user.name "cv" && git config user.email "cv@users.noreply.github.com"
+            git checkout --orphan cv-review && git rm -rfq . && cp /tmp/cvout/review.bin . && git add review.bin && git commit -qm "cv review" && git push -f origin cv-review
+          fi
