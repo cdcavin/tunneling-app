@@ -7,7 +7,7 @@ import { LAB_AIR, LAB_RH, LAB_TEMP_F, PARKS } from "../../lib/parks";
 import { DIMS, fenceAt, wallAt, type Dims } from "../../lib/parkDims";
 import { STANDARD_AIR } from "../../lib/spin";
 import { pitchColor } from "../../lib/pitchColors";
-import { SCHEDULE, useTeam, type HRow } from "../../lib/hitters";
+import { SCHEDULE, useTeam, useOfficial, officialLine, isScrimRow, parkOfGame, type HRow } from "../../lib/hitters";
 
 /**
  * The park drawn from above with today's wind on it, where fly balls land in this air and wind vs the lab
@@ -38,7 +38,11 @@ export default function ParkView({ park, air, rows, types }: { park: string; air
     return [...m.entries()].filter(([, n]) => n >= 5).sort((a, b) => b[1] - a[1]);
   }, [hrows]);
   const hk = hitters.some(([b]) => b === hitter) ? hitter : hitters[0]?.[0] ?? "";
-  const balls = useMemo(() => (hrows ?? []).filter((r) => r.b === hk && r.la != null && r.la >= 10 && r.ev != null && r.dist != null && r.dir != null), [hrows, hk]);
+  const [season, setSeason] = useState<"2026" | "2025" | "all">("2026");
+  const [scrim, setScrim] = useState(false);
+  const mine = useMemo(() => (hrows ?? []).filter((r) => r.b === hk), [hrows, hk]);
+  const keep = (r: HRow) => (season === "all" || r.d.slice(0, 4) === season) && (scrim || !isScrimRow(r));
+  const balls = useMemo(() => mine.filter((r) => keep(r) && r.la != null && r.la >= 10 && r.ev != null && r.dist != null && r.dir != null), [mine, season, scrim]);
 
   if (!d) return <section className="card"><div className="sec-title">Park</div><p className="hint">No dimensions on file for {PARKS[park]?.name ?? park} yet.</p></section>;
   return (
@@ -59,8 +63,13 @@ export default function ParkView({ park, air, rows, types }: { park: string; air
               {!hitters.length && <option>{hrows ? "No hitters with 5+ fly balls" : "Loading…"}</option>}
               {hitters.map(([b, n]) => <option key={b} value={b}>{b} · {n}</option>)}
             </select>
+            <div className="segmented">
+              {(["2026", "2025", "all"] as const).map((x) => <button key={x} type="button" className={season === x ? "is-on" : ""} onClick={() => setSeason(x)}>{x === "all" ? "Both" : x}</button>)}
+            </div>
+            <label className="pv-chk"><input type="checkbox" checked={scrim} onChange={(e) => setScrim(e.target.checked)} /> Fall / scrimmages</label>
           </>}
         </div>
+        {mode === "hitter" && hk && <HrCheck rows={mine} team={team} name={hk} season={season} scrim={scrim} />}
         {air ? <Field d={d} air={air} mode={mode} balls={balls} /> : <p className="hint">Loading conditions…</p>}
       </section>
       {air && types.length > 0 && <ShapeVsLab rows={rows} types={types} air={air} />}
@@ -94,7 +103,7 @@ function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "
     const scale = carryFt(air.rho, r.ev!, r.la!, sp, tail(air, d.bearing, ang)) / carryFt(LAB_AIR, r.ev!, r.la!, sp, 0);
     const here = r.dist! * scale, f = fenceAt(d, ang), w = wallAt(d, ang).h;
     const over = (x: number) => x > f + w * 1.2;   // a ball needs roughly its wall height in extra carry to clear it
-    return { ang, was: r.dist!, here, over0: over(r.dist!), over1: over(here) };
+    return { ang, was: r.dist!, here, over0: over(r.dist!), over1: over(here), r };
   }).filter((x) => Math.abs(x.ang) <= 45), [balls, air, d]);
   const hr0 = hit.filter((x) => x.over0).length, hr1 = hit.filter((x) => x.over1).length;
 
@@ -129,7 +138,8 @@ function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "
             <rect x={lx - 22} y={ly - 9} width={44} height={17} rx={8.5} className="pv-pill" style={{ stroke: col }} />
             <text x={lx} y={ly + 3.5} className="pv-pill-t" textAnchor="middle" style={{ fill: col }}>{sg(dlt)} ft</text></g>; })}
         {mode === "hitter" && hit.map((h, i) => { const [x0, y0] = P(h.was, h.ang), [x1, y1] = P(h.here, h.ang);
-          return <g key={i}><circle cx={x0} cy={y0} r={1.8} fill="rgba(255,255,255,.35)" /><line x1={x0} y1={y0} x2={x1} y2={y1} stroke="rgba(234,170,0,.5)" strokeWidth={0.8} />
+          return <g key={i}><title>{`${h.r.d} · ${parkOfGame(h.r.g)}${isScrimRow(h.r) ? " (scrimmage)" : ""} · ${h.r.ev} mph, ${h.r.la}° · Trackman ${Math.round(h.was)} ft → ${Math.round(h.here)} ft here · ${h.r.r ?? "no result"}`}</title>
+            <circle cx={x0} cy={y0} r={1.8} fill="rgba(255,255,255,.35)" /><line x1={x0} y1={y0} x2={x1} y2={y1} stroke="rgba(234,170,0,.5)" strokeWidth={0.8} />
             <circle cx={x1} cy={y1} r={2.4} fill={h.over1 ? "#ef5350" : "#eaaa00"} /></g>; })}
         {windOk && <WindBadge x={18} y={18} rel={rel} mph={air.windMph!} from={air.windFromDeg!} typical={typ} gust={air.gustMph ?? null} spread={air.dirSpread ?? null} />}
         <text x={S - 12} y={S - 10} className="pv-faces" textAnchor="end">{d.bearing != null ? `field faces ${comp(d.bearing)}` : "park orientation not on file"}</text>
@@ -140,7 +150,12 @@ function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "
           <table className="ars-table fz-t"><thead><tr><th>Direction</th><th>Wall</th><th>Same ball here</th><th>Change</th></tr></thead>
             <tbody>{generic.map((g) => <tr key={g.ang}><td>{FIELD(g.ang)}</td><td>{Math.round(g.lab)} ft</td><td>{Math.round(g.here)} ft</td><td className={g.here >= g.lab ? "pos" : "neg"}>{sg(g.here - g.lab)} ft</td></tr>)}</tbody></table>
         ) : (
-          <div className="sn-tile"><span>Home runs in his fly balls</span><b>{hr0} → {hr1}</b><em className="dim">{hit.length} fly balls; red = out in this air and wind</em></div>
+          <>
+          <div className="sn-tile"><span>His fly balls that clear this fence</span><b>{hr0} → {hr1}</b><em className="dim">{hit.length} fly balls{hit.length ? `, ${hit.map((h) => h.r.d).sort()[0]} to ${hit.map((h) => h.r.d).sort().slice(-1)[0]}` : ""}. Left: by Trackman's distance as hit. Right: re-flown in this air and wind. Red dot = clears it here.</em></div>
+          {hit.some((h) => h.over0 || h.over1) && <div className="pv-list"><table className="ars-table fz-t"><thead><tr><th>Date</th><th>Park</th><th>EV / LA</th><th>Trackman</th><th>Here</th><th>Result then</th></tr></thead>
+            <tbody>{hit.filter((h) => h.over0 || h.over1).sort((a, b) => b.r.d.localeCompare(a.r.d)).map((h, i) => <tr key={i}><td>{h.r.d}{isScrimRow(h.r) ? " *" : ""}</td><td>{parkOfGame(h.r.g)}</td><td>{h.r.ev} / {h.r.la}°</td><td>{Math.round(h.was)}{h.over0 ? " ✓" : ""}</td><td className={h.over1 ? "neg" : ""}>{Math.round(h.here)}{h.over1 ? " ✓" : ""}</td><td>{h.r.r ?? "—"}</td></tr>)}</tbody></table>
+            <p className="hint">✓ = clears this park's fence. * = fall / scrimmage.</p></div>}
+          </>
         )}
         <p className="hint">{mode === "generic" ? "A fly ball that would just reach the wall in the lab, hit to five parts of the park: the tag says how much farther (green) or shorter (red) the same ball goes here, with this air and wind (model fitted to 15,089 D1 fly balls: lands within 18 ft on average)." : "Each fly ball he's hit (10°+ launch, Trackman), from where it actually landed (faint) to where it lands in this air and wind (gold, red = clears the fence). His real distance is scaled by the physics ratio, so it assumes his original game had lab-like air."} Streaks: more and faster as the wind picks up; surges are gusts; the shaded wedge on the dial is how far the direction swings over the game (hourly forecast, first pitch to 3 hours after; for typical, the usual swing). A forecast can't see swirl inside the park itself (wind bouncing off the stands), only the open-air wind. Wind is the forecast at 10 m along each ball's line, at about half strength (what the D1 fly balls showed); crosswind is left out. Distances: {d.src}{d.gaps === "official" ? " (all five published)" : d.gaps === "satellite" ? (d.unknown ? "" : "; left- and right-center measured off a satellite image, about ±10 ft") : "; left- and right-center not published, drawn on a curve"}. {d.note ?? ""}{!d.walls ? " Walls drawn at 10 ft (not published)." : d.walls.note ? ` Walls: ${d.walls.note}.` : ""} Lab = indoors in Morgantown, {LAB_TEMP_F}°F, {LAB_RH}% humidity, no wind.</p>
       </div>
@@ -222,6 +237,31 @@ function WindBadge({ x, y, rel, mph, from, typical, gust, spread }: { x: number;
       <text x={x + 2 * r + 10} y={y + r + 8} className="pv-badge-lbl">{dir}{typical ? " · TYPICAL" : ""}</text>
       <text x={x + 2 * r + 10} y={y + r + 20} className="pv-badge-ch">{ch}</text>
     </g>
+  );
+}
+
+/** His home runs from Trackman vs his official season line, so the starting point can be trusted. */
+function HrCheck({ rows, team, name, season, scrim }: { rows: HRow[]; team: string; name: string; season: string; scrim: boolean }) {
+  const off = useOfficial();
+  const seasons = season === "all" ? ["2025", "2026"] : [season];
+  const lines = seasons.map((se) => {
+    const rs = rows.filter((r) => r.d.slice(0, 4) === se && !isScrimRow(r));
+    const games = new Set(rs.map((r) => r.g ?? r.d)).size, hr = rs.filter((r) => r.r === "HomeRun").length;
+    const pa = rs.filter((r) => r.r).length;
+    return { se, games, hr, pa, o: officialLine(off, team, se, name) };
+  }).filter((x) => x.games || x.o);
+  const fall = rows.filter((r) => isScrimRow(r) && (season === "all" || r.d.slice(0, 4) === season));
+  if (!lines.length && !fall.length) return null;
+  return (
+    <div className="pv-check">
+      {lines.map((l) => <div key={l.se} className="pv-check-row">
+        <b>{l.se}</b>
+        <span>Official: {l.o ? `${l.o.hr ?? "—"} HR in ${l.o.g ?? "—"} games` : off ? "not on his team's stats page" : "loading"}</span>
+        <span>Trackman: {l.hr} HR in {l.games} games he batted in</span>
+        {l.o?.hr != null && <em className={l.o.hr === l.hr ? "pos" : "neg"}>{l.o.hr === l.hr ? "match" : l.o.hr > l.hr ? `${l.o.hr - l.hr} HR in games without Trackman` : `Trackman has ${l.hr - l.o.hr} more`}{l.o.g != null && l.o.g > l.games ? ` · ${l.o.g - l.games} games not tracked` : ""}</em>}
+      </div>)}
+      {fall.length > 0 && <div className="pv-check-row"><b>Fall</b><span>{new Set(fall.map((r) => r.g ?? r.d)).size} scrimmages tracked, {fall.filter((r) => r.r === "HomeRun").length} HR</span><span className="dim">{scrim ? "included below" : "not included below (tick Fall / scrimmages)"}</span></div>}
+    </div>
   );
 }
 

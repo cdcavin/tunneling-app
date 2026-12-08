@@ -174,3 +174,26 @@ export function useRosterPlayer(team: string | null | undefined, name: string | 
   const near = r.players.filter((p) => lastKey(p.name) === l && nameKey(p.name)[0] === f);
   return near.length === 1 ? near[0] : null;
 }
+
+export interface OfficialLine { name: string; g: number | null; ab: number | null; h: number | null; hr: number | null; bb: number | null; so: number | null }
+type Official = Record<string, Record<string, Record<string, OfficialLine>>>;
+let offP: Promise<Official> | null = null;
+/** Official season hitting lines from each school's stats page (hitters/official.json): team → season → name key → line. */
+export function useOfficial() {
+  const [o, setO] = useState<Official | null>(null);
+  useEffect(() => {
+    offP ??= fetch("/data/hitters/official.json").then((r) => (r.ok ? r.json() : {})).then((j: Record<string, unknown>) => (j && !("rows" in j) ? (j as Official) : {})).catch(() => ({}));
+    let alive = true; offP.then((x) => alive && setO(x)); return () => { alive = false; };
+  }, []);
+  return o;
+}
+export function officialLine(o: Official | null, team: string, season: string, name: string): OfficialLine | null {
+  const t = o?.[team]?.[season]; if (!t) return null;
+  const k = nameKey(name); if (t[k]) return t[k];
+  const parts = name.trim().split(/\s+/), l = nameKey(parts.slice(1).join(" ")), f = nameKey(parts[0] ?? "")[0];
+  const near = Object.values(t).filter((p) => { const q = p.name.trim().split(/\s+/); return nameKey(q.slice(1).join(" ")) === l && nameKey(q[0] ?? "")[0] === f; });
+  return near.length === 1 ? near[0] : null;
+}
+/** Fall ball, scrimmages and private sessions: not in official stats. */
+export const isScrimRow = (r: HRow) => /private/i.test(r.g ?? "") || Number(r.d.slice(5, 7)) >= 8;
+export const parkOfGame = (g?: string) => (g ?? "").replace(/^\d{8}-/, "").replace(/-\d+$/, "").replace(/-Private$/i, "");

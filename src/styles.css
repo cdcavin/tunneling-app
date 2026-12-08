@@ -1628,3 +1628,10 @@ td.pos { color: #66bb6a; } td.neg { color: #ef5350; }
 .pv-pill-t { font: 700 10.5px var(--font-cond); }
 .pv-dial-wedge { fill: rgba(127, 211, 255, .18); }
 .pv-badge-ch { font: 700 9px var(--font-cond); fill: #eaaa00; letter-spacing: .1em; }
+.pv-chk { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+.pv-check { display: grid; gap: 4px; margin: 8px 0 10px; padding: 8px 12px; background: #13243f; border-radius: 8px; font-size: 12.5px; }
+.pv-check-row { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+.pv-check-row b { min-width: 36px; color: #eaaa00; }
+.pv-check-row em { font-style: normal; font-weight: 600; }
+.pv-check-row em.pos { color: #66bb6a; } .pv-check-row em.neg { color: #ef9a9a; }
+.pv-list { max-height: 260px; overflow: auto; margin-top: 8px; }
