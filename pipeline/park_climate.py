@@ -2,7 +2,8 @@
 
 Source: Open-Meteo historical archive (ERA5), hourly, at each park's coordinates (src/lib/parks.ts), 2016-2025.
 Game time = noon to 8 pm local, the same window the lab's pressure baseline uses. Months Feb-Jun.
-Per park and month: medians of temperature, humidity, surface pressure, wind; the 10th/90th percentile temperature;
+Per park and month: medians of temperature, humidity, surface pressure, wind, gusts; % of game hours with rain (>=0.1 mm);
+median direction spread over 4-hour game windows (speed-weighted circular SD, same as the app's forecast); the 10th/90th percentile temperature;
 and the median air density of the individual hours (lb/ft^3, same formula as airDensityLb in parks.ts).
 """
 import json, math, os, statistics as st, sys, time, urllib.request
@@ -52,7 +53,7 @@ def density(temp_f, rh, hpa):
 def fetch(lat, lon):
     q = (f"latitude={lat}&longitude={lon}&start_date={YEARS[0]}-01-01&end_date={YEARS[1]}-12-31&timezone=auto"
          "&temperature_unit=fahrenheit&wind_speed_unit=mph"
-         "&hourly=temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_direction_10m")
+         "&hourly=temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation")
     url = "https://archive-api.open-meteo.com/v1/archive?" + q
     for attempt in range(5):
         try:
@@ -74,11 +75,26 @@ def run(upload=True):
         print(f"{team} ({key})")
         d = fetch(lat, lon); h = d["hourly"]
         by = {m: [] for m in MONTHS}
-        for t, tf, rh, p, w, wd in zip(h["time"], h["temperature_2m"], h["relative_humidity_2m"], h["surface_pressure"], h["wind_speed_10m"], h["wind_direction_10m"]):
+        days = {}
+        gu = h.get("wind_gusts_10m") or [None] * len(h["time"]); pr = h.get("precipitation") or [None] * len(h["time"])
+        for t, tf, rh, p, w, wd, g, rn in zip(h["time"], h["temperature_2m"], h["relative_humidity_2m"], h["surface_pressure"], h["wind_speed_10m"], h["wind_direction_10m"], gu, pr):
             if None in (tf, rh, p): continue
             ts = dt.datetime.fromisoformat(t)
             if ts.month in by and ts.hour in HOURS:
-                by[ts.month].append((tf, rh, p, w if w is not None else float("nan"), density(tf, rh, p), wd if wd is not None else float("nan")))
+                by[ts.month].append((tf, rh, p, w if w is not None else float("nan"), density(tf, rh, p), wd if wd is not None else float("nan"),
+                                     g if g is not None else float("nan"), rn if rn is not None else float("nan")))
+                if w is not None and wd is not None: days.setdefault((ts.month, ts.date()), []).append((ts.hour, w, wd))
+        spreads = {m: [] for m in MONTHS}
+        for (m, _), hs in days.items():
+            hs.sort()
+            for k in range(len(hs) - 3):
+                win = hs[k:k + 4]
+                if win[-1][0] - win[0][0] != 3: continue
+                sw = sum(v for _, v, _ in win)
+                if sw <= 0: continue
+                ux = sum(v * math.sin(math.radians(d_)) for _, v, d_ in win); uy = sum(v * math.cos(math.radians(d_)) for _, v, d_ in win)
+                R = min(1.0, math.hypot(ux, uy) / sw)
+                spreads[m].append(math.degrees(math.sqrt(-2 * math.log(max(R, 1e-6)))))
         months = {}
         for m, xs in by.items():
             if not xs: continue
@@ -86,6 +102,10 @@ def run(upload=True):
             months[str(m)] = {"tempF": round(st.median(col(0)), 1), "tempLo": round(pct(col(0), 0.1), 1), "tempHi": round(pct(col(0), 0.9), 1),
                               "rh": round(st.median(col(1)), 1), "hPa": round(st.median(col(2)), 1), "windMph": round(st.median(col(3)), 1),
                               "rho": round(st.median(col(4)), 6), "n": len(xs)}
+            if col(3): months[str(m)]["windP90"] = round(pct(col(3), 0.9), 1)
+            if col(6): months[str(m)].update(gustMph=round(st.median(col(6)), 1), gustP90=round(pct(col(6), 0.9), 1))
+            if col(7): months[str(m)]["rainPct"] = round(100 * sum(1 for v in col(7) if v >= 0.1) / len(col(7)), 1)
+            if spreads[m]: months[str(m)]["dirSpread"] = round(st.median(spreads[m]))
             # prevailing wind: average of the wind as arrows (speed x direction); steadiness = how much of the wind points that way
             ws = [(x[3], x[5]) for x in xs if not math.isnan(x[3]) and not math.isnan(x[5])]
             if ws:

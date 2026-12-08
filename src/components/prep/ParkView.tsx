@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PitchRow } from "../../lib/types";
 import type { Coeffs } from "../../lib/physics";
 import { avgCoeffs } from "../../lib/arsenalStats";
@@ -13,7 +13,7 @@ import { SCHEDULE, useTeam, type HRow } from "../../lib/hitters";
  * The park drawn from above with today's wind on it, where fly balls land in this air and wind vs the lab
  * (indoors in Morgantown, no wind), and his pitch shapes in this air vs the lab.
  */
-export interface Air { rho: number; windMph: number | null; windFromDeg: number | null; label: string; steady?: number | null }
+export interface Air { rho: number; windMph: number | null; windFromDeg: number | null; label: string; steady?: number | null; gustMph?: number | null; dirSpread?: number | null }
 const sg = (v: number, d = 0) => (Number.isFinite(v) ? `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(d)}` : "—");
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const comp = (deg: number) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
@@ -120,7 +120,7 @@ function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "
           if (v == null) return null; const [x, y] = P(v + 26, a); const w = wallAt(d, a);
           return <g key={key}><text x={x} y={y} className="pv-dim" textAnchor="middle">{v}</text>{(key === "lf" || key === "cf" || key === "rf") && w.known && <text x={x} y={y + 11} className="pv-wall" textAnchor="middle">{Math.round(w.h)} ft wall</text>}</g>;
         })}
-        {rel != null && air.windMph! >= 3 && <g clipPath="url(#pv-clip)"><WindFlow cx={cx} cy={cy - 220 * k} span={S} rel={rel} mph={air.windMph!} /></g>}
+        {rel != null && air.windMph! >= 3 && <g clipPath="url(#pv-clip)"><WindFlow cx={cx} cy={cy - 220 * k} span={S} rel={rel} mph={air.windMph!} gust={air.gustMph ?? null} spread={air.dirSpread ?? null} /></g>}
         <defs><marker id="pv-ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#eaaa00" /></marker></defs>
         {mode === "generic" && generic.map((g) => { const dlt = g.here - g.lab, [x1, y1] = P(Math.min(g.here, g.lab + 40), g.ang), [lx, ly] = P(g.lab - 34, g.ang);
           const col = Math.abs(dlt) < 2 ? "#c9d6e8" : dlt > 0 ? "#66bb6a" : "#ef5350";
@@ -131,7 +131,7 @@ function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "
         {mode === "hitter" && hit.map((h, i) => { const [x0, y0] = P(h.was, h.ang), [x1, y1] = P(h.here, h.ang);
           return <g key={i}><circle cx={x0} cy={y0} r={1.8} fill="rgba(255,255,255,.35)" /><line x1={x0} y1={y0} x2={x1} y2={y1} stroke="rgba(234,170,0,.5)" strokeWidth={0.8} />
             <circle cx={x1} cy={y1} r={2.4} fill={h.over1 ? "#ef5350" : "#eaaa00"} /></g>; })}
-        {windOk && <WindBadge x={18} y={18} rel={rel} mph={air.windMph!} from={air.windFromDeg!} typical={typ} />}
+        {windOk && <WindBadge x={18} y={18} rel={rel} mph={air.windMph!} from={air.windFromDeg!} typical={typ} gust={air.gustMph ?? null} spread={air.dirSpread ?? null} />}
         <text x={S - 12} y={S - 10} className="pv-faces" textAnchor="end">{d.bearing != null ? `field faces ${comp(d.bearing)}` : "park orientation not on file"}</text>
       </svg>
       <div>
@@ -142,38 +142,85 @@ function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "
         ) : (
           <div className="sn-tile"><span>Home runs in his fly balls</span><b>{hr0} → {hr1}</b><em className="dim">{hit.length} fly balls; red = out in this air and wind</em></div>
         )}
-        <p className="hint">{mode === "generic" ? "A fly ball that would just reach the wall in the lab, hit to five parts of the park: the tag says how much farther (green) or shorter (red) the same ball goes here, with this air and wind (model fitted to 15,089 D1 fly balls: lands within 18 ft on average)." : "Each fly ball he's hit (10°+ launch, Trackman), from where it actually landed (faint) to where it lands in this air and wind (gold, red = clears the fence). His real distance is scaled by the physics ratio, so it assumes his original game had lab-like air."} Wind is the forecast at 10 m along each ball's line, at about half strength (what the D1 fly balls showed); crosswind is left out. Distances: {d.src}{d.gaps === "official" ? " (all five published)" : d.gaps === "satellite" ? (d.unknown ? "" : "; left- and right-center measured off a satellite image, about ±10 ft") : "; left- and right-center not published, drawn on a curve"}. {d.note ?? ""}{!d.walls ? " Walls drawn at 10 ft (not published)." : d.walls.note ? ` Walls: ${d.walls.note}.` : ""} Lab = indoors in Morgantown, {LAB_TEMP_F}°F, {LAB_RH}% humidity, no wind.</p>
+        <p className="hint">{mode === "generic" ? "A fly ball that would just reach the wall in the lab, hit to five parts of the park: the tag says how much farther (green) or shorter (red) the same ball goes here, with this air and wind (model fitted to 15,089 D1 fly balls: lands within 18 ft on average)." : "Each fly ball he's hit (10°+ launch, Trackman), from where it actually landed (faint) to where it lands in this air and wind (gold, red = clears the fence). His real distance is scaled by the physics ratio, so it assumes his original game had lab-like air."} Streaks: more and faster as the wind picks up; surges are gusts; the shaded wedge on the dial is how far the direction swings over the game (hourly forecast, first pitch to 3 hours after; for typical, the usual swing). A forecast can't see swirl inside the park itself (wind bouncing off the stands), only the open-air wind. Wind is the forecast at 10 m along each ball's line, at about half strength (what the D1 fly balls showed); crosswind is left out. Distances: {d.src}{d.gaps === "official" ? " (all five published)" : d.gaps === "satellite" ? (d.unknown ? "" : "; left- and right-center measured off a satellite image, about ±10 ft") : "; left- and right-center not published, drawn on a curve"}. {d.note ?? ""}{!d.walls ? " Walls drawn at 10 ft (not published)." : d.walls.note ? ` Walls: ${d.walls.note}.` : ""} Lab = indoors in Morgantown, {LAB_TEMP_F}°F, {LAB_RH}% humidity, no wind.</p>
       </div>
     </div>
   );
 }
 
-/** Thin streaks drifting across the park the way the wind blows: faster and longer when it's stronger. */
-function WindFlow({ cx, cy, span, rel, mph }: { cx: number; cy: number; span: number; rel: number; mph: number }) {
-  const n = 34, len = 14 + Math.min(30, mph * 1.6), dur = Math.max(1.6, 9 - mph * 0.35);
-  const streaks = useMemo(() => Array.from({ length: n }, (_, i) => {
-    const r1 = Math.sin(i * 12.9898) * 43758.5453, r2 = Math.sin(i * 78.233) * 12345.678, r3 = Math.sin(i * 3.7) * 999.1;
-    return { x: (r1 - Math.floor(r1) - 0.5) * span * 0.95, y: (r2 - Math.floor(r2) - 0.5) * span * 0.95, delay: -(r3 - Math.floor(r3)) * dur };
-  }), [span, dur]);
-  return (
-    <g transform={`rotate(${rel} ${cx} ${cy})`} className="pv-flow" style={{ ["--pv-travel" as string]: `${-span * 0.35}px` }}>
-      {streaks.map((s, i) => <line key={i} x1={cx + s.x} y1={cy + s.y + len / 2} x2={cx + s.x} y2={cy + s.y - len / 2} className="pv-streak" style={{ animationDuration: `${dur}s`, animationDelay: `${s.delay}s` }} />)}
-    </g>
-  );
+/** How the wind behaves: gusty = gusts at least 18 mph and 10+ mph over the steady wind (about the NWS gust rule); shifting = direction spread of 30°+ over the game. */
+export function windCharacter(mph: number, gust: number | null | undefined, spread: number | null | undefined) {
+  if (mph < 3) return "CALM";
+  const gusty = gust != null && gust >= 18 && gust - mph >= 10, shifting = spread != null && spread >= 30;
+  if (mph < 6 && shifting) return "LIGHT & VARIABLE";
+  return gusty && shifting ? "GUSTY · SHIFTING" : gusty ? "GUSTY" : shifting ? "SHIFTING" : "STEADY";
 }
 
-/** Compact wind dial: arrow points where the wind blows on this field (up = toward center field). */
-function WindBadge({ x, y, rel, mph, from, typical }: { x: number; y: number; rel: number | null; mph: number; from: number; typical: boolean }) {
+function rng(seed: number) { let x = seed >>> 0 || 1; return () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return ((x >>> 0) % 1e6) / 1e6; }; }
+
+/**
+ * Wind particles: more of them, faster and longer as the wind gets stronger. Gusts come through as surges up to the gust speed
+ * every few seconds; the direction wanders by the forecast's direction spread over the game.
+ */
+function WindFlow({ cx, cy, span, rel, mph, gust, spread }: { cx: number; cy: number; span: number; rel: number; mph: number; gust: number | null; spread: number | null }) {
+  const n = Math.max(12, Math.min(80, Math.round(12 + 2.4 * mph)));
+  const ref = useRef<SVGGElement>(null);
+  useEffect(() => {
+    const g = ref.current; if (!g) return;
+    const lines = Array.from(g.querySelectorAll("line"));
+    const rnd = rng(n * 7919 + Math.round(mph * 13));
+    const half = span / 2, x0 = cx - half, y0 = cy - half;
+    const ps = lines.map(() => ({ x: x0 + rnd() * span, y: y0 + rnd() * span, age: rnd() * 3, life: 2 + rnd() * 2.5, jit: (rnd() - 0.5) * 2 }));
+    const gu = gust != null && gust > mph ? gust : mph * 1.25, sp = Math.min(90, spread ?? 8);
+    const pRate = gu - mph >= 10 ? 1 / 5 : 1 / 9;
+    const burst = { start: 1 + rnd() * 3, dur: 2 };
+    const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const draw = (t: number, dt: number) => {
+      if (t > burst.start + burst.dur) { burst.start = t + (-Math.log(1 - rnd() * 0.95) / pRate); burst.dur = 1.5 + rnd() * 2.5; }
+      const u = t < burst.start ? 0 : Math.sin((Math.PI * (t - burst.start)) / burst.dur) ** 2;
+      const now = mph + (gu - mph) * u;
+      const wob = sp * (0.65 * Math.sin(t * 0.23 + 1.3) + 0.35 * Math.sin(t * 0.61 + 4.1));
+      for (let i = 0; i < ps.length; i++) {
+        const p = ps[i];
+        const ang = ((rel + wob + p.jit * (5 + sp * 0.25) + (mph < 6 ? 25 * Math.sin(t * 0.9 + i) : 0)) * Math.PI) / 180;
+        const vx = Math.sin(ang), vy = -Math.cos(ang), v = 7 * now;
+        p.x += vx * v * dt; p.y += vy * v * dt; p.age += dt;
+        if (p.age > p.life || p.x < x0 || p.x > x0 + span || p.y < y0 || p.y > y0 + span) {
+          p.x = x0 + rnd() * span; p.y = y0 + rnd() * span; p.age = 0; p.life = 2 + rnd() * 2.5;
+        }
+        const len = 8 + v * 0.28, f = Math.min(1, p.age / 0.4, (p.life - p.age) / 0.6);
+        const l = lines[i];
+        l.setAttribute("x1", String(p.x)); l.setAttribute("y1", String(p.y));
+        l.setAttribute("x2", String(p.x - vx * len)); l.setAttribute("y2", String(p.y - vy * len));
+        l.style.opacity = String(Math.max(0, f) * (0.45 + 0.45 * u));
+      }
+    };
+    if (still) { draw(0.5, 0); return; }
+    let raf = 0, last = performance.now(), t = 0;
+    const tick = (ms: number) => { const dt = Math.min(0.05, (ms - last) / 1000); last = ms; t += dt; draw(t, dt); raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [cx, cy, span, rel, mph, gust, spread, n]);
+  return <g ref={ref} className="pv-flow">{Array.from({ length: n }, (_, i) => <line key={i} className="pv-streak" />)}</g>;
+}
+
+/** Compact wind dial: arrow points where the wind blows on this field (up = toward center field); the shaded wedge is how far it swings. */
+function WindBadge({ x, y, rel, mph, from, typical, gust, spread }: { x: number; y: number; rel: number | null; mph: number; from: number; typical: boolean; gust: number | null; spread: number | null }) {
   const r = 22, c = [x + r, y + r] as const;
-  const label = mph < 3 ? "CALM" : rel == null ? `FROM ${comp(from)}` : Math.abs(rel) <= 60 ? `OUT TO ${FIELD(rel).toUpperCase()}` : Math.abs(rel) >= 120 ? `IN FROM ${FIELD(rel > 0 ? rel - 180 : rel + 180).toUpperCase()}` : rel > 0 ? "ACROSS, L TO R" : "ACROSS, R TO L";
-  const a = rel ?? 0;
+  const dir = mph < 3 ? "" : rel == null ? `FROM ${comp(from)}` : Math.abs(rel) <= 60 ? `OUT TO ${FIELD(rel).toUpperCase()}` : Math.abs(rel) >= 120 ? `IN FROM ${FIELD(rel > 0 ? rel - 180 : rel + 180).toUpperCase()}` : rel > 0 ? "ACROSS, L TO R" : "ACROSS, R TO L";
+  const ch = windCharacter(mph, gust, spread);
+  const a = rel ?? 0, w = Math.min(90, spread ?? 0);
+  const wedge = (() => { if (mph < 3 || w < 5) return null; const R = r - 3, p = (d: number) => [c[0] + R * Math.sin((d * Math.PI) / 180), c[1] - R * Math.cos((d * Math.PI) / 180)];
+    const [ax, ay] = p(a - w), [bx, by] = p(a + w); return `M${c[0]},${c[1]} L${ax},${ay} A${R},${R} 0 ${2 * w > 180 ? 1 : 0} 1 ${bx},${by} Z`; })();
   return (
     <g className="pv-badge">
-      <rect x={x - 6} y={y - 6} width={150} height={2 * r + 12} rx={10} className="pv-badge-bg" />
+      <rect x={x - 6} y={y - 6} width={176} height={2 * r + 12} rx={10} className="pv-badge-bg" />
       <circle cx={c[0]} cy={c[1]} r={r} className="pv-dial" />
+      {wedge && <path d={wedge} className="pv-dial-wedge" />}
       {mph >= 3 && <g transform={`rotate(${a} ${c[0]} ${c[1]})`}><path d={`M${c[0]},${c[1] - r + 5} l7,12 h-4.5 v${r + 4} h-5 v${-(r + 4)} h-4.5 z`} className="pv-dial-arrow" /></g>}
-      <text x={x + 2 * r + 10} y={y + r - 2} className="pv-badge-mph">{Math.round(mph)}<tspan className="pv-badge-unit"> mph</tspan></text>
-      <text x={x + 2 * r + 10} y={y + r + 13} className="pv-badge-lbl">{label}{typical ? " · TYPICAL" : ""}</text>
+      <text x={x + 2 * r + 10} y={y + r - 6} className="pv-badge-mph">{Math.round(mph)}<tspan className="pv-badge-unit"> mph{gust != null && gust - mph >= 3 ? `, gusts ${Math.round(gust)}` : ""}</tspan></text>
+      <text x={x + 2 * r + 10} y={y + r + 8} className="pv-badge-lbl">{dir}{typical ? " · TYPICAL" : ""}</text>
+      <text x={x + 2 * r + 10} y={y + r + 20} className="pv-badge-ch">{ch}</text>
     </g>
   );
 }

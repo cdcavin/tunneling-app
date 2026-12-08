@@ -15,7 +15,7 @@ import ParkView, { type Air } from "./ParkView";
 import { DIMS } from "../../lib/parkDims";
 
 /** Typical game-time air by month at each Big 12 park (pipeline/park_climate.py, served at /data/parks_climate.json). */
-interface ClimMonth { tempF: number; rh: number; hPa: number; windMph: number; rho: number; windFromDeg?: number; windSteady?: number; windPrevMph?: number }
+interface ClimMonth { tempF: number; tempLo?: number; tempHi?: number; rh: number; hPa: number; windMph: number; rho: number; windFromDeg?: number; windSteady?: number; windPrevMph?: number; windP90?: number; gustMph?: number; gustP90?: number; rainPct?: number; dirSpread?: number }
 interface Climate { parks: Record<string, { team: string; elevationM?: number; months: Record<string, ClimMonth> }> }
 let climP: Promise<Climate> | null = null;
 function useClimate() {
@@ -104,8 +104,9 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
   };
   const airInfo: Air | null = air == null ? null : src === "typical" || !wx
     ? { rho: air, windMph: typical?.windPrevMph ?? null, windFromDeg: typical?.windFromDeg ?? null, steady: typical?.windSteady ?? null,
+        gustMph: typical?.gustMph != null && typical.windPrevMph != null ? typical.windPrevMph + (typical.gustMph - typical.windMph) : null, dirSpread: typical?.dirSpread ?? null,
         label: `typical ${new Date(2026, Number(month) - 1, 1).toLocaleString("en-US", { month: "long" })} at this park${typical ? ` (${Math.round(typical.tempF)}°F)` : ""}` }
-    : { rho: air, windMph: wx.windMph, windFromDeg: wx.windFromDeg, label: `${src === "past" ? "that game's" : "forecast"} ${Math.round(wx.tempF)}°F, ${Math.round(wx.windMph)} mph ${compass(wx.windFromDeg)}` };
+    : { rho: air, windMph: wx.windMph, windFromDeg: wx.windFromDeg, gustMph: wx.gustMph ?? null, dirSpread: wx.dirSpread ?? null, label: `${src === "past" ? "that game's" : "forecast"} ${Math.round(wx.tempF)}°F, ${Math.round(wx.windMph)} mph ${compass(wx.windFromDeg)}` };
 
   const gameControls = (
     <>
@@ -160,12 +161,25 @@ export default function GamePrep({ data, pitcherId, onPitcher, pitcher, loading,
         <section className="card gp-bar">{gameControls}</section>
         <section className="card gp-wx">
           <div className="sec-title">Weather &amp; park <span className="ars-sub">{PARKS[park]?.name}, {PARKS[park]?.city}{PARKS[park]?.roof && " · retractable roof (assumes open)"}</span></div>
-          {wx ? (
+          {src === "typical" && typical ? (
+            <div className="gp-wx-row">
+              <div><b>{Math.round(typical.tempF)}°F</b><span>{typical.tempLo != null && typical.tempHi != null ? `usually ${Math.round(typical.tempLo)}–${Math.round(typical.tempHi)}°F` : "temperature"}</span></div>
+              <div><b>{Math.round(typical.rh)}%</b><span>humidity</span></div>
+              <div><b>{Math.round(typical.hPa)} hPa</b><span>pressure</span></div>
+              <div><b>{Math.round(typical.windMph)} mph</b><span>{typical.windP90 != null ? `wind; 1 in 10 hours ${Math.round(typical.windP90)}+` : "wind"}</span></div>
+              {typical.gustMph != null && <div><b>{Math.round(typical.gustMph)} mph</b><span>{typical.gustP90 != null ? `gusts; 1 in 10 hours ${Math.round(typical.gustP90)}+` : "gusts"}</span></div>}
+              {typical.rainPct != null && <div><b>{Math.round(typical.rainPct)}%</b><span>of game hours with rain</span></div>}
+              <div><b>{clim?.parks[park]?.elevationM != null ? `${Math.round(clim.parks[park].elevationM! * 3.281).toLocaleString()} ft` : "—"}</b><span>elevation</span></div>
+              <div><b>{sg((typical.rho / baseAir - 1) * 100)}%</b><span>air density vs {baseLabel}</span></div>
+            </div>
+          ) : wx ? (
             <div className="gp-wx-row">
               <div><b>{Math.round(wx.tempF)}°F</b><span>{wx.desc}</span></div>
               <div><b>{Math.round(wx.rh)}%</b><span>humidity</span></div>
               <div><b>{Math.round(wx.pressureHpa)} hPa</b><span>pressure</span></div>
               <div><b>{Math.round(wx.windMph)} mph {compass(wx.windFromDeg)}</b><span>wind (from)</span></div>
+              {wx.gustMph != null && <div><b>{Math.round(wx.gustMph)} mph</b><span>gusts{wx.gustMaxMph != null && wx.gustMaxMph > wx.gustMph + 2 ? `, up to ${Math.round(wx.gustMaxMph)} during the game` : ""}</span></div>}
+              {wx.dirSpread != null && wx.windMph >= 3 && <div><b>±{wx.dirSpread}°</b><span>direction swing over the game</span></div>}
               <div><b>{wx.elevationM != null ? `${Math.round(wx.elevationM * 3.281).toLocaleString()} ft` : "—"}</b><span>elevation</span></div>
               <div><b>{sg((wx.airDensity / baseAir - 1) * 100)}%</b><span>air density vs {baseLabel}</span></div>
             </div>

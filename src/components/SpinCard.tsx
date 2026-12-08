@@ -11,7 +11,7 @@ interface Side {
   typeRows: PitchRow[];        // every selected pitch of this type, for his typical efficiency
 }
 
-export interface Weather { hour: string; tempF: number; rh: number; pressureHpa: number; windMph: number; windFromDeg: number; desc: string; airDensity: number; elevationM: number | null; park: string }
+export interface Weather { hour: string; tempF: number; rh: number; pressureHpa: number; windMph: number; windFromDeg: number; gustMph?: number | null; gustMaxMph?: number | null; dirSpread?: number | null; window?: { mph: number; gust: number; from: number }[]; desc: string; airDensity: number; elevationM: number | null; park: string }
 
 /** Nearest UTC hour of a Trackman time ("2026-10-23 18:41:07.123" or ISO). */
 export const hourOf = (utc?: string) => {

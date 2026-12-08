@@ -1613,10 +1613,8 @@ td.pos { color: #66bb6a; } td.neg { color: #ef5350; }
 .pv-dim { font: 700 13px var(--font-cond); fill: #e8eef7; }
 .pv-wall { font: 500 9.5px var(--font-cond); fill: var(--muted); letter-spacing: .04em; }
 .pv-faces { font: 500 10px var(--font-cond); fill: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
-.pv-streak { stroke: rgba(190, 230, 255, .55); stroke-width: 1.6; stroke-linecap: round; animation: pv-drift linear infinite; }
-@keyframes pv-drift { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateY(var(--pv-travel)); opacity: 0; } }
+.pv-streak { stroke: rgba(205, 235, 255, .9); stroke-width: 1.5; stroke-linecap: round; opacity: 0; }
 .pv-flow { pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .pv-streak { animation: none; opacity: .6; } }
 .pv-badge-bg { fill: rgba(11, 20, 36, .78); stroke: rgba(255,255,255,.12); }
 .pv-dial { fill: rgba(127, 211, 255, .08); stroke: rgba(127, 211, 255, .5); stroke-width: 1.2; }
 .pv-dial-arrow { fill: #7fd3ff; }
@@ -1625,3 +1623,5 @@ td.pos { color: #66bb6a; } td.neg { color: #ef5350; }
 .pv-badge-lbl { font: 600 9.5px var(--font-cond); fill: #7fd3ff; letter-spacing: .08em; }
 .pv-pill { fill: rgba(11, 20, 36, .82); stroke-width: 1; }
 .pv-pill-t { font: 700 10.5px var(--font-cond); }
+.pv-dial-wedge { fill: rgba(127, 211, 255, .18); }
+.pv-badge-ch { font: 700 9px var(--font-cond); fill: #eaaa00; letter-spacing: .1em; }

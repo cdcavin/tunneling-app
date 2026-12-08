@@ -69,7 +69,7 @@ async function awre(env: Env, pathname: string): Promise<Response> {
 /**
  * Weather at WVU's ballpark for one hour, from Open-Meteo (free, no key): the archive for dates older than a week,
  * the forecast API (which also serves the last few days) otherwise. Cached in KV by hour.
- *   GET /api/weather?t=<ISO UTC time>[&park=<key from src/lib/parks.ts>]  ->  { tempF, rh, pressureHpa, windMph, windFromDeg, code, desc, airDensity (lb/ft³), elevationM, park }
+ *   GET /api/weather?t=<ISO UTC time>[&park=<key from src/lib/parks.ts>]  ->  { tempF, rh, pressureHpa, windMph, windFromDeg, gustMph, gustMaxMph, dirSpread (speed-weighted circular SD of direction over first pitch + 3 h, degrees), window, code, desc, airDensity (lb/ft³), elevationM, park }
  * No park = Morgantown.
  * Air density uses station pressure (already at the park's elevation), temperature and humidity.
  */
@@ -84,15 +84,16 @@ async function weather(env: Env, request: Request): Promise<Response> {
   const ms = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : t.replace(" ", "T") + "Z");
   if (Number.isNaN(ms)) return json({ error: "Bad time." }, 400);
   const hour = new Date(Math.round(ms / 3600000) * 3600000).toISOString().slice(0, 13);   // nearest hour, UTC
-  const key = `wx:v2:${parkK === "monogaliacounty" ? HOME_KEY : parkK}:${hour}`;   // v2: ballpark coordinates corrected (v1 used a point 100 m lower)
+  const key = `wx:v3:${parkK === "monogaliacounty" ? HOME_KEY : parkK}:${hour}`;   // v2: ballpark coordinates corrected (v1 used a point 100 m lower)
   const hit = await kvGet(env, key, "text");
   if (hit) return new Response(hit, { headers: JSON_HEADERS });
-  const day = hour.slice(0, 10);
+  const day = hour.slice(0, 10), day2 = new Date(ms + 86400000).toISOString().slice(0, 10);
   const recent = Date.now() - ms < 7 * 86400000;
   const base = recent ? "https://api.open-meteo.com/v1/forecast" : "https://archive-api.open-meteo.com/v1/archive";
-  const q = `latitude=${PARK.lat}&longitude=${PARK.lon}&start_date=${day}&end_date=${day}&timezone=GMT&temperature_unit=fahrenheit&wind_speed_unit=mph`
-    + "&hourly=temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_direction_10m,weather_code";
-  const r = await fetch(`${base}?${q}`);
+  const q = `latitude=${PARK.lat}&longitude=${PARK.lon}&start_date=${day}&end_date=${day2}&timezone=GMT&temperature_unit=fahrenheit&wind_speed_unit=mph`
+    + "&hourly=temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code";
+  let r = await fetch(`${base}?${q}`);
+  if (!r.ok && r.status === 400) r = await fetch(`${base}?${q.replace(`end_date=${day2}`, `end_date=${day}`)}`);
   if (!r.ok) return json({ error: `Weather lookup failed (HTTP ${r.status}).` }, 502);
   const d = (await r.json()) as { hourly?: Record<string, (number | string | null)[]> };
   const h = d.hourly; const i = h?.time?.findIndex((x) => String(x).slice(0, 13) === hour) ?? -1;
@@ -102,8 +103,19 @@ async function weather(env: Env, request: Request): Promise<Response> {
   const pv = (rh / 100) * 6.1078 * Math.pow(10, (7.5 * tc) / (tc + 237.3));        // hPa
   const rho = ((p - pv) * 100) / (287.058 * tk) + (pv * 100) / (461.495 * tk);      // kg/m³
   const code = Number(h.weather_code[i]);
+  const win: { mph: number; gust: number; from: number }[] = [];
+  for (let j = i; j < Math.min(i + 4, h.time.length); j++) {
+    const w = Number(h.wind_speed_10m[j]), g = Number(h.wind_gusts_10m?.[j]), f = Number(h.wind_direction_10m[j]);
+    if (h.wind_speed_10m[j] != null && h.wind_direction_10m[j] != null) win.push({ mph: w, gust: h.wind_gusts_10m?.[j] != null ? g : NaN, from: f });
+  }
+  const sw = win.reduce((a, x) => a + x.mph, 0);
+  const ux = win.reduce((a, x) => a + x.mph * Math.sin((x.from * Math.PI) / 180), 0), uy = win.reduce((a, x) => a + x.mph * Math.cos((x.from * Math.PI) / 180), 0);
+  const R = sw > 0 ? Math.min(1, Math.hypot(ux, uy) / sw) : 1;
+  const dirSpread = win.length >= 2 && sw > 0 ? Math.round((Math.sqrt(-2 * Math.log(Math.max(R, 1e-6))) * 180) / Math.PI) : null;
+  const gusts = win.map((x) => x.gust).filter(Number.isFinite);
+  const gustMph = h.wind_gusts_10m?.[i] != null ? Number(h.wind_gusts_10m[i]) : null;
   const body = JSON.stringify({ hour, tempF, rh, pressureHpa: p, windMph: Number(h.wind_speed_10m[i]), windFromDeg: Number(h.wind_direction_10m[i]),
-    code, desc: WX_DESC(code), airDensity: rho * 0.0624280, elevationM: (d as { elevation?: number }).elevation ?? null, park: parkK });
+    gustMph, gustMaxMph: gusts.length ? Math.max(...gusts) : null, dirSpread, window: win, code, desc: WX_DESC(code), airDensity: rho * 0.0624280, elevationM: (d as { elevation?: number }).elevation ?? null, park: parkK });
   await kvPut(env, key, body, recent ? { expirationTtl: 3 * 86400 } : {});        // recent hours get refreshed once the archive has them
   return new Response(body, { headers: JSON_HEADERS });
 }
