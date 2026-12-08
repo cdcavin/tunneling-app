@@ -1623,3 +1623,5 @@ td.pos { color: #66bb6a; } td.neg { color: #ef5350; }
 .pv-badge-mph { font: 700 20px var(--font-cond); fill: #fff; }
 .pv-badge-unit { font-size: 11px; font-weight: 500; fill: var(--muted); }
 .pv-badge-lbl { font: 600 9.5px var(--font-cond); fill: #7fd3ff; letter-spacing: .08em; }
+.pv-pill { fill: rgba(11, 20, 36, .82); stroke-width: 1; }
+.pv-pill-t { font: 700 10.5px var(--font-cond); }

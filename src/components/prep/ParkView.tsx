@@ -69,7 +69,7 @@ export default function ParkView({ park, air, rows, types }: { park: string; air
 }
 
 function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "hitter"; balls: HRow[] }) {
-  const S = 520, cx = S / 2, cy = S - 40, k = (S - 80) / 440;
+  const S = 520, cx = S / 2, cy = S - 34, k = (S - 140) / 440;
   const P = (dist: number, ang: number) => { const a = (ang * Math.PI) / 180; return [cx + dist * k * Math.sin(a), cy - dist * k * Math.cos(a)] as const; };
   const fence = Array.from({ length: 91 }, (_, i) => -45 + i).map((a) => P(fenceAt(d, a), a));
   const grass = Array.from({ length: 91 }, (_, i) => -45 + i).map((a) => P(95 + 60 * Math.cos((a * Math.PI) / 180) ** 2, a));
@@ -86,7 +86,7 @@ function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "
     : `${Math.round(air.windMph!)} mph across, ${rel > 0 ? "left to right" : "right to left"}`) + post;
 
   const generic = useMemo(() => [-40, -20, 0, 20, 40].map((ang) => {
-    const lab = 400, here = 400 * carryFt(air.rho, 100, 28, spinForLa(28), tail(air, d.bearing, ang)) / carryFt(LAB_AIR, 100, 28, spinForLa(28), 0);
+    const lab = fenceAt(d, ang), here = lab * carryFt(air.rho, 100, 28, spinForLa(28), tail(air, d.bearing, ang)) / carryFt(LAB_AIR, 100, 28, spinForLa(28), 0);
     return { ang, lab, here, fence: fenceAt(d, ang) };
   }), [air, d]);
   const hit = useMemo(() => balls.map((r) => {
@@ -117,15 +117,17 @@ function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "
         <path d={fence.map(([x, y], i) => `${i ? "L" : "M"}${x},${y}`).join(" ")} className="pv-fence" />
         <line x1={cx} y1={cy} x2={fence[0][0]} y2={fence[0][1]} className="pv-foul" /><line x1={cx} y1={cy} x2={fence[90][0]} y2={fence[90][1]} className="pv-foul" />
         {([[-45, d.lf, "lf"], [-22.5, d.lcf, "lcf"], [0, d.cf, "cf"], [22.5, d.rcf, "rcf"], [45, d.rf, "rf"]] as const).map(([a, v, key]) => {
-          if (v == null) return null; const [x, y] = P(v + 20, a); const w = wallAt(d, a);
+          if (v == null) return null; const [x, y] = P(v + 26, a); const w = wallAt(d, a);
           return <g key={key}><text x={x} y={y} className="pv-dim" textAnchor="middle">{v}</text>{(key === "lf" || key === "cf" || key === "rf") && w.known && <text x={x} y={y + 11} className="pv-wall" textAnchor="middle">{Math.round(w.h)} ft wall</text>}</g>;
         })}
         {rel != null && air.windMph! >= 3 && <g clipPath="url(#pv-clip)"><WindFlow cx={cx} cy={cy - 220 * k} span={S} rel={rel} mph={air.windMph!} /></g>}
         <defs><marker id="pv-ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#eaaa00" /></marker></defs>
-        {mode === "generic" && generic.map((g) => { const [x0, y0] = P(g.lab, g.ang), [x1, y1] = P(g.here, g.ang);
-          return <g key={g.ang}><circle cx={x0} cy={y0} r={4} fill="none" stroke="#fff" strokeWidth={1.2} />
-            {Math.abs(g.here - g.lab) > 3 && <line x1={x0} y1={y0} x2={x1} y2={y1} stroke="#eaaa00" strokeWidth={1.4} markerEnd="url(#pv-ah2)" />}
-            <circle cx={x1} cy={y1} r={4} fill="#eaaa00" /><text x={x1} y={y1 - 8} className="pv-lbl" textAnchor="middle">{sg(g.here - g.lab)} ft</text></g>; })}
+        {mode === "generic" && generic.map((g) => { const dlt = g.here - g.lab, [x1, y1] = P(Math.min(g.here, g.lab + 40), g.ang), [lx, ly] = P(g.lab - 34, g.ang);
+          const col = Math.abs(dlt) < 2 ? "#c9d6e8" : dlt > 0 ? "#66bb6a" : "#ef5350";
+          return <g key={g.ang}>
+            <circle cx={x1} cy={y1} r={3.6} fill={col} stroke="#0b1424" strokeWidth={1} />
+            <rect x={lx - 22} y={ly - 9} width={44} height={17} rx={8.5} className="pv-pill" style={{ stroke: col }} />
+            <text x={lx} y={ly + 3.5} className="pv-pill-t" textAnchor="middle" style={{ fill: col }}>{sg(dlt)} ft</text></g>; })}
         {mode === "hitter" && hit.map((h, i) => { const [x0, y0] = P(h.was, h.ang), [x1, y1] = P(h.here, h.ang);
           return <g key={i}><circle cx={x0} cy={y0} r={1.8} fill="rgba(255,255,255,.35)" /><line x1={x0} y1={y0} x2={x1} y2={y1} stroke="rgba(234,170,0,.5)" strokeWidth={0.8} />
             <circle cx={x1} cy={y1} r={2.4} fill={h.over1 ? "#ef5350" : "#eaaa00"} /></g>; })}
@@ -135,12 +137,12 @@ function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "
       <div>
         <div className="sn-tile pv-wind-t"><span>Wind</span><b>{windText}</b></div>
         {mode === "generic" ? (
-          <table className="ars-table fz-t"><thead><tr><th>Direction</th><th>Lab</th><th>Here</th><th>Change</th></tr></thead>
+          <table className="ars-table fz-t"><thead><tr><th>Direction</th><th>Wall</th><th>Same ball here</th><th>Change</th></tr></thead>
             <tbody>{generic.map((g) => <tr key={g.ang}><td>{FIELD(g.ang)}</td><td>{Math.round(g.lab)} ft</td><td>{Math.round(g.here)} ft</td><td className={g.here >= g.lab ? "pos" : "neg"}>{sg(g.here - g.lab)} ft</td></tr>)}</tbody></table>
         ) : (
           <div className="sn-tile"><span>Home runs in his fly balls</span><b>{hr0} → {hr1}</b><em className="dim">{hit.length} fly balls; red = out in this air and wind</em></div>
         )}
-        <p className="hint">{mode === "generic" ? "A fly ball that carries 400 ft in the lab, hit to each part of the park: white ring = 400 ft, gold = where the same ball lands here, with this air and wind (model fitted to 15,089 D1 fly balls: lands within 18 ft on average)." : "Each fly ball he's hit (10°+ launch, Trackman), from where it actually landed (faint) to where it lands in this air and wind (gold, red = clears the fence). His real distance is scaled by the physics ratio, so it assumes his original game had lab-like air."} Wind is the forecast at 10 m along each ball's line, at about half strength (what the D1 fly balls showed); crosswind is left out. Distances: {d.src}{d.gaps === "official" ? " (all five published)" : d.gaps === "satellite" ? (d.unknown ? "" : "; left- and right-center measured off a satellite image, about ±10 ft") : "; left- and right-center not published, drawn on a curve"}. {d.note ?? ""}{!d.walls ? " Walls drawn at 10 ft (not published)." : d.walls.note ? ` Walls: ${d.walls.note}.` : ""} Lab = indoors in Morgantown, {LAB_TEMP_F}°F, {LAB_RH}% humidity, no wind.</p>
+        <p className="hint">{mode === "generic" ? "A fly ball that would just reach the wall in the lab, hit to five parts of the park: the tag says how much farther (green) or shorter (red) the same ball goes here, with this air and wind (model fitted to 15,089 D1 fly balls: lands within 18 ft on average)." : "Each fly ball he's hit (10°+ launch, Trackman), from where it actually landed (faint) to where it lands in this air and wind (gold, red = clears the fence). His real distance is scaled by the physics ratio, so it assumes his original game had lab-like air."} Wind is the forecast at 10 m along each ball's line, at about half strength (what the D1 fly balls showed); crosswind is left out. Distances: {d.src}{d.gaps === "official" ? " (all five published)" : d.gaps === "satellite" ? (d.unknown ? "" : "; left- and right-center measured off a satellite image, about ±10 ft") : "; left- and right-center not published, drawn on a curve"}. {d.note ?? ""}{!d.walls ? " Walls drawn at 10 ft (not published)." : d.walls.note ? ` Walls: ${d.walls.note}.` : ""} Lab = indoors in Morgantown, {LAB_TEMP_F}°F, {LAB_RH}% humidity, no wind.</p>
       </div>
     </div>
   );
