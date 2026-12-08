@@ -18,10 +18,17 @@ export interface Dims {
   /** Fence distance every 5° from the left-field line (−45°) to the right-field line (+45°), measured off a satellite image
    * (outfield grass edge plus the park's own warning-track offset, anchored to the published lines and center). */
   profile?: number[];
+  /** Trackman distance a fly ball needs to be a home run, every 5° like `profile` (null = not enough home runs there),
+   * fitted to every tracked fly ball at the park so the count of balls past the line matches the real home run count. */
+  hrCut?: (number | null)[];
+  hrCutNote?: string;
 }
 
 export const DIMS: Record<string, Dims> = {
-  westvirginia: { lf: 325, lcf: 375, cf: 400, rcf: 375, rf: 325, walls: { lf: 8, cf: 8, rf: 8, note: "16 ft along the stretch in front of the ticket office in left, taller again at the left-field pole" }, bearing: 135, src: "wvusports.com; walls: baseballparks.com", gaps: "official" },
+  westvirginia: { lf: 325, lcf: 375, cf: 400, rcf: 375, rf: 325, walls: { lf: 8, cf: 8, rf: 8, note: "16 ft along the stretch in front of the ticket office in left, taller again at the left-field pole" }, bearing: 135, src: "wvusports.com; walls: baseballparks.com", gaps: "official",
+    profile: [325, 321, 331, 339, 350, 364, 381, 388, 395, 403, 399, 399, 393, 385, 367, 351, 337, 327, 324],
+    hrCut: [null, 340, 343, 348, 355, 366, 378, 392, 404, 410, 410, 405, 391, 372, 356, 345, 342, null, null],
+    hrCutNote: "home run line fitted to 2,951 tracked fly balls at Kendrick (189 home runs, 2025-26); fitted on one season and tested on the other it counted 103 of 106 and 83 of 83 home runs and called 96-98% of fly balls right" },
   cofc: { lf: 300, lcf: 375, cf: 400, rcf: 375, rf: 330, walls: null, bearing: 33, src: "Wikipedia", gaps: "official" },
   espnwws: { lf: 335, lcf: 385, cf: 400, rcf: 385, rf: 335, walls: null, bearing: 150, src: "Wikipedia", gaps: "official" },
   coastal: { lf: 340, lcf: 385, cf: 400, rcf: 370, rf: 325, walls: null, bearing: 130, src: "satellite image (no published dimensions)", gaps: "satellite", note: "Springs Brooks Stadium has no published dimensions; all five are measured off a satellite image, about ±15 ft" },
@@ -66,6 +73,17 @@ export function fenceAt(d: Dims, ang: number): number {
   // Catmull-Rom through the five points
   const p0 = ys[Math.max(0, i - 1)], p1 = ys[i], p2 = ys[i + 1], p3 = ys[Math.min(4, i + 2)];
   return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+}
+/** Trackman distance needed for a home run at this spray angle: the park's fitted line when it has one, else fence + 1.2 × wall height. */
+export function hrLine(d: Dims, ang: number): number {
+  const a = Math.max(-45, Math.min(45, ang));
+  if (d.hrCut) {
+    const i = Math.min(17, Math.floor((a + 45) / 5)), t = (a + 45) / 5 - i, l = d.hrCut[i], r = d.hrCut[i + 1];
+    if (l != null && r != null) return l * (1 - t) + r * t;
+    if (l != null && t < 0.5) return l;
+    if (r != null && t >= 0.5) return r;
+  }
+  return fenceAt(d, a) + 1.2 * wallAt(d, a).h;
 }
 export function wallAt(d: Dims, ang: number): { h: number; known: boolean } {
   if (!d.walls) return { h: DEFAULT_WALL, known: false };

@@ -73,7 +73,7 @@ def peek(team="WES_MOU"):
         u = ROSTERS[team].replace("/roster", f"/stats/{s}")
         h, src, how = fetch(u)
         print(u, how, src, len(h))
-        for v in sorted(h.values(), key=lambda x: -(x["hr"] or 0))[:8]: print("  ", v)
+        for v in sorted(h.values(), key=lambda x: -(x["hr"] or 0)): print("  ", v)
 
 
 def run(upload=False):

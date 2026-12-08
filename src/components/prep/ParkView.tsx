@@ -4,7 +4,7 @@ import type { Coeffs } from "../../lib/physics";
 import { avgCoeffs } from "../../lib/arsenalStats";
 import { carryFt, flyPitch, spinForLa } from "../../lib/airsim";
 import { LAB_AIR, LAB_RH, LAB_TEMP_F, PARKS } from "../../lib/parks";
-import { DIMS, fenceAt, wallAt, type Dims } from "../../lib/parkDims";
+import { DIMS, fenceAt, hrLine, wallAt, type Dims } from "../../lib/parkDims";
 import { STANDARD_AIR } from "../../lib/spin";
 import { pitchColor } from "../../lib/pitchColors";
 import { SCHEDULE, useTeam, useOfficial, officialLine, isScrimRow, parkOfGame, type HRow } from "../../lib/hitters";
@@ -101,8 +101,8 @@ function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "
   const hit = useMemo(() => balls.map((r) => {
     const ang = r.dir!, sp = spinForLa(r.la!);
     const scale = carryFt(air.rho, r.ev!, r.la!, sp, tail(air, d.bearing, ang)) / carryFt(LAB_AIR, r.ev!, r.la!, sp, 0);
-    const here = r.dist! * scale, f = fenceAt(d, ang), w = wallAt(d, ang).h;
-    const over = (x: number) => x > f + w * 1.2;   // a ball needs roughly its wall height in extra carry to clear it
+    const here = r.dist! * scale, line = hrLine(d, ang);
+    const over = (x: number) => x >= line;
     return { ang, was: r.dist!, here, over0: over(r.dist!), over1: over(here), r };
   }).filter((x) => Math.abs(x.ang) <= 45), [balls, air, d]);
   const hr0 = hit.filter((x) => x.over0).length, hr1 = hit.filter((x) => x.over1).length;
@@ -157,7 +157,7 @@ function Field({ d, air, mode, balls }: { d: Dims; air: Air; mode: "generic" | "
             <p className="hint">✓ = clears this park's fence. * = fall / scrimmage.</p></div>}
           </>
         )}
-        <p className="hint">{mode === "generic" ? "A fly ball that would just reach the wall in the lab, hit to five parts of the park: the tag says how much farther (green) or shorter (red) the same ball goes here, with this air and wind (model fitted to 15,089 D1 fly balls: lands within 18 ft on average)." : "Each fly ball he's hit (10°+ launch, Trackman), from where it actually landed (faint) to where it lands in this air and wind (gold, red = clears the fence). His real distance is scaled by the physics ratio, so it assumes his original game had lab-like air."} Streaks: more and faster as the wind picks up; surges are gusts; the shaded wedge on the dial is how far the direction swings over the game (hourly forecast, first pitch to 3 hours after; for typical, the usual swing). A forecast can't see swirl inside the park itself (wind bouncing off the stands), only the open-air wind. Wind is the forecast at 10 m along each ball's line, at about half strength (what the D1 fly balls showed); crosswind is left out. Distances: {d.src}{d.gaps === "official" ? " (all five published)" : d.gaps === "satellite" ? (d.unknown ? "" : "; left- and right-center measured off a satellite image, about ±10 ft") : "; left- and right-center not published, drawn on a curve"}. {d.note ?? ""}{!d.walls ? " Walls drawn at 10 ft (not published)." : d.walls.note ? ` Walls: ${d.walls.note}.` : ""} Lab = indoors in Morgantown, {LAB_TEMP_F}°F, {LAB_RH}% humidity, no wind.</p>
+        <p className="hint">{mode === "generic" ? "A fly ball that would just reach the wall in the lab, hit to five parts of the park: the tag says how much farther (green) or shorter (red) the same ball goes here, with this air and wind (model fitted to 15,089 D1 fly balls: lands within 18 ft on average)." : "Each fly ball he's hit (10°+ launch, Trackman), from where it actually landed (faint) to where it lands in this air and wind (gold, red = clears the fence). His real distance is scaled by the physics ratio, so it assumes his original game had lab-like air."} Streaks: more and faster as the wind picks up; surges are gusts; the shaded wedge on the dial is how far the direction swings over the game (hourly forecast, first pitch to 3 hours after; for typical, the usual swing). A forecast can't see swirl inside the park itself (wind bouncing off the stands), only the open-air wind. Wind is the forecast at 10 m along each ball's line, at about half strength (what the D1 fly balls showed); crosswind is left out. Distances: {d.src}{d.gaps === "official" ? " (all five published)" : d.gaps === "satellite" ? (d.unknown ? "" : "; left- and right-center measured off a satellite image, about ±10 ft") : "; left- and right-center not published, drawn on a curve"}. {d.note ?? ""}{d.hrCutNote ? ` Home runs: ${d.hrCutNote}.` : mode === "hitter" ? " Home runs: a ball counts if Trackman's distance passes the fence by 1.2× the wall height; at Kendrick the drawn-fence version of that rule missed about 40% of real home runs, so treat this park's count as a floor." : ""}{!d.walls ? " Walls drawn at 10 ft (not published)." : d.walls.note ? ` Walls: ${d.walls.note}.` : ""} Lab = indoors in Morgantown, {LAB_TEMP_F}°F, {LAB_RH}% humidity, no wind.</p>
       </div>
     </div>
   );
