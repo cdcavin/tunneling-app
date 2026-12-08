@@ -18,17 +18,24 @@ const range = (rows: PitchRow[]) => {
 };
 
 function Spark({ pts }: { pts: { date: string; v: number; pen: boolean }[] }) {
-  const W = 260, H = 54, P = 5;
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(260);
+  useEffect(() => {
+    const el = box.current; if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(120, Math.round(e.contentRect.width))));
+    ro.observe(el); return () => ro.disconnect();
+  }, []);
+  const H = 54, P = 6;
   if (pts.length < 2) return <p className="hint">Needs 2+ outings.</p>;
   const vs = pts.map((p) => p.v), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
   const x = (i: number) => P + (i / (pts.length - 1)) * (W - 2 * P);
   const y = (v: number) => P + (1 - (v - lo) / span) * (H - 2 * P);
   const games = pts.map((p, i) => ({ ...p, i })).filter((p) => !p.pen);
   return (
-    <svg className="ah-spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Fastball velo by outing">
+    <div ref={box} className="ah-spark-box"><svg className="ah-spark" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Fastball velo by outing">
       {games.length > 1 && <polyline points={games.map((p) => `${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ")} />}
       {pts.map((p, i) => <circle key={i} cx={x(i)} cy={y(p.v)} r={2.4} className={p.pen ? "pen" : ""}><title>{`${shortDate(p.date)}${p.pen ? " · bullpen" : ""} · ${p.v.toFixed(1)} mph`}</title></circle>)}
-    </svg>
+    </svg></div>
   );
 }
 

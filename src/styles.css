@@ -1204,8 +1204,11 @@ button.primary.wide { width: 100%; }
 .ah-big b { display: block; font-size: 32px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ah-big b.gold { color: var(--gold, #eaaa00); }
 .ah-big small { font-size: 15px; font-weight: 600; color: var(--muted); }
-.ah-trend { flex: 1 1 200px; min-width: 180px; }
-.ah-spark { width: 100%; height: 54px; display: block; overflow: visible; }
+.ah-trend { flex: 1 1 240px; min-width: 200px; max-width: 100%; }
+.ah-trend > span { white-space: normal; line-height: 1.35; }
+.ah-trend > span em { white-space: nowrap; }
+.ah-spark-box { width: 100%; overflow: hidden; }
+.ah-spark { display: block; }
 .ah-spark polyline { fill: none; stroke: var(--gold, #eaaa00); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .ah-spark circle { fill: var(--gold, #eaaa00); }
 .ah-spark circle.pen { fill: var(--panel, #0f1d33); stroke: #b388ff; stroke-width: 1.5; }
