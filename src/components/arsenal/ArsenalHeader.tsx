@@ -115,7 +115,7 @@ export default function ArsenalHeader({ pitcher, rows, filters, onFilters, sourc
     const fb = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
     const fbRows = fb ? rows.filter((r) => r.type === fb) : [];
     const outs = outings(rows);
-    const spark: SparkPt[] = fb ? outs.filter((x) => x.byType[fb]).map((x) => ({ date: x.date, v: x.byType[fb].velo, pen: x.pen, opp: x.opp, n: x.n, nFb: x.byType[fb].n, ids: x.ids })) : [];
+    const spark: SparkPt[] = fb ? outs.filter((x) => x.byType[fb]).map((x) => ({ date: x.date, v: x.byType[fb].velo, pen: x.pen, opp: x.opp, n: x.n, nFb: x.byType[fb].n, ids: x.ids ?? [] })) : [];
     const kbb = o.pa ? (o.k - o.bb) / o.pa : null;
     return {
       role, fb, games: games.length, pens: pens.length, nOut: outs.filter((x) => !x.pen).length, nPen: outs.filter((x) => x.pen).length,

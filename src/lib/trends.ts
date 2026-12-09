@@ -5,7 +5,7 @@ import { tally } from "./sequencing";
 
 /** One outing: its date, opponent, pitch count, and per-pitch-type averages. */
 export interface Outing {
-  game: string; ids: string[]; date: string; opp: string; n: number; rest: number | null; roll7: number; roll28: number; pen: boolean;
+  game: string; ids?: string[]; date: string; opp: string; n: number; rest: number | null; roll7: number; roll28: number; pen: boolean;
   byType: Record<string, { n: number; velo: number; ivb: number; hb: number; spin: number | null; relH: number; relS: number; ext: number }>;
   strike: number | null; whiff: number | null; chase: number | null; hard: number | null;
 }
