@@ -6,6 +6,7 @@ import { countOutcomes } from "../../lib/outcomes";
 import { outings, shortDate, workEvents } from "../../lib/trends";
 import { pitchColor } from "../../lib/pitchColors";
 import type { Pitcher, PitchRow } from "../../lib/types";
+import { PARKS } from "../../lib/parks";
 
 const FB = ["Fastball", "Sinker"];
 const pct = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? "—" : (v * 100).toFixed(1));
@@ -17,9 +18,18 @@ const range = (rows: PitchRow[]) => {
   return `${shortDate(d[0])}${y0 !== y1 ? `, ${y0}` : ""} – ${shortDate(d[d.length - 1])}, ${y1}`;
 };
 
-function Spark({ pts }: { pts: { date: string; v: number; pen: boolean }[] }) {
+interface SparkPt { date: string; v: number; pen: boolean; opp: string; n: number; nFb: number; ids: string[] }
+
+const gameLabel = (id: string) => {
+  const k = id.replace(/^\d{8}-/, "").replace(/-\d+$/, "").replace(/-Private$/i, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const num = id.match(/-(\d+)$/)?.[1];
+  return `${PARKS[k]?.name ?? id}${/-Private-/i.test(id) ? " (scrimmage)" : ""}${num && num !== "1" ? `, game ${num}` : ""}`;
+};
+
+function Spark({ pts, fb }: { pts: SparkPt[]; fb: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(260);
+  const [hov, setHov] = useState<number | null>(null);
   useEffect(() => {
     const el = box.current; if (!el) return;
     const ro = new ResizeObserver(([e]) => setW(Math.max(120, Math.round(e.contentRect.width))));
@@ -31,11 +41,23 @@ function Spark({ pts }: { pts: { date: string; v: number; pen: boolean }[] }) {
   const x = (i: number) => P + (i / (pts.length - 1)) * (W - 2 * P);
   const y = (v: number) => P + (1 - (v - lo) / span) * (H - 2 * P);
   const games = pts.map((p, i) => ({ ...p, i })).filter((p) => !p.pen);
+  const h = hov != null ? pts[hov] : null;
   return (
-    <div ref={box} className="ah-spark-box"><svg className="ah-spark" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Fastball velo by outing">
-      {games.length > 1 && <polyline points={games.map((p) => `${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ")} />}
-      {pts.map((p, i) => <circle key={i} cx={x(i)} cy={y(p.v)} r={2.4} className={p.pen ? "pen" : ""}><title>{`${shortDate(p.date)}${p.pen ? " · bullpen" : ""} · ${p.v.toFixed(1)} mph`}</title></circle>)}
-    </svg></div>
+    <div ref={box} className="ah-spark-box" onMouseLeave={() => setHov(null)}>
+      <svg className="ah-spark" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Fastball velo by outing">
+        {games.length > 1 && <polyline points={games.map((p) => `${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ")} />}
+        {pts.map((p, i) => <circle key={i} cx={x(i)} cy={y(p.v)} r={hov === i ? 4 : 2.4} className={p.pen ? "pen" : ""} />)}
+        {pts.map((p, i) => <circle key={`h${i}`} cx={x(i)} cy={y(p.v)} r={9} className="ah-hit" onMouseEnter={() => setHov(i)} onClick={() => setHov(hov === i ? null : i)} />)}
+      </svg>
+      {h && hov != null && (
+        <div className={`ah-tip ${y(h.v) > H / 2 ? "up" : "down"}`} style={{ left: Math.min(Math.max(x(hov), 90), W - 90), top: y(h.v) > H / 2 ? y(h.v) - 10 : y(h.v) + 10 }}>
+          <b>{shortDate(h.date)}{h.pen ? " · bullpen" : ` · vs ${h.opp}`}</b>
+          {!h.pen && <span>{h.ids.map(gameLabel).join(" + ")}</span>}
+          <span>{h.n} pitches · {h.nFb} {fb.toLowerCase()}s</span>
+          <span>{fb} avg <b>{h.v.toFixed(1)} mph</b></span>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -93,7 +115,7 @@ export default function ArsenalHeader({ pitcher, rows, filters, onFilters, sourc
     const fb = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
     const fbRows = fb ? rows.filter((r) => r.type === fb) : [];
     const outs = outings(rows);
-    const spark = fb ? outs.filter((x) => x.byType[fb]).map((x) => ({ date: x.date, v: x.byType[fb].velo, pen: x.pen })) : [];
+    const spark: SparkPt[] = fb ? outs.filter((x) => x.byType[fb]).map((x) => ({ date: x.date, v: x.byType[fb].velo, pen: x.pen, opp: x.opp, n: x.n, nFb: x.byType[fb].n, ids: x.ids })) : [];
     const kbb = o.pa ? (o.k - o.bb) / o.pa : null;
     return {
       role, fb, games: games.length, pens: pens.length, nOut: outs.filter((x) => !x.pen).length, nPen: outs.filter((x) => x.pen).length,
@@ -135,7 +157,7 @@ export default function ArsenalHeader({ pitcher, rows, filters, onFilters, sourc
       {s.fb && (
         <div className="ah-trend">
           <span>{s.fb} velo by outing{s.nPen ? " · hollow = bullpen" : ""}{s.spark.length > 1 && <em> {Math.min(...s.spark.map((p) => p.v)).toFixed(1)}–{Math.max(...s.spark.map((p) => p.v)).toFixed(1)} mph</em>}</span>
-          <Spark pts={s.spark} />
+          <Spark pts={s.spark} fb={s.fb} />
         </div>
       )}
       <div className="ah-tiles">

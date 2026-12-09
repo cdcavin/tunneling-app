@@ -5,7 +5,7 @@ import { tally } from "./sequencing";
 
 /** One outing: its date, opponent, pitch count, and per-pitch-type averages. */
 export interface Outing {
-  game: string; date: string; opp: string; n: number; rest: number | null; roll7: number; roll28: number; pen: boolean;
+  game: string; ids: string[]; date: string; opp: string; n: number; rest: number | null; roll7: number; roll28: number; pen: boolean;
   byType: Record<string, { n: number; velo: number; ivb: number; hb: number; spin: number | null; relH: number; relS: number; ext: number }>;
   strike: number | null; whiff: number | null; chase: number | null; hard: number | null;
 }
@@ -31,7 +31,7 @@ export function outings(rows: PitchRow[]): Outing[] {
     const strikes = rs.filter((r) => isStrike((r.call ?? "").toLowerCase().replace(/\s+/g, ""))).length;
     const pen = !!rs[0].pen;
     return {
-      game, date: rs[0].date, opp: rs[0].opponent, n: rs.length, rest: null as number | null, roll7: 0, roll28: 0, byType, pen,
+      game, ids: [...new Set(rs.map((r) => r.game))], date: rs[0].date, opp: rs[0].opponent, n: rs.length, rest: null as number | null, roll7: 0, roll28: 0, byType, pen,
       strike: !pen && rs.length ? strikes / rs.length : null, whiff: !pen && t.swings ? t.whiffs / t.swings : null,
       chase: !pen && t.ooz ? t.chases / t.ooz : null, hard: !pen && t.evN ? t.hard / t.evN : null,
     };
